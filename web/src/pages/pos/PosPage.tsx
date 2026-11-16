@@ -146,6 +146,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
   const [category, setCategory] = useState<string>('all');
   const [kind, setKind] = useState('all');
   const [q, setQ] = useState('');
+  const [quickQty, setQuickQty] = useState('');
   const [modFor, setModFor] = useState<Product | null>(null);
   const [paying, setPaying] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -263,7 +264,8 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
 
   function quickAdd(p: Product) {
     if (p.modifierGroupIds.length || p.variants.length || p.ageRestricted) return setModFor(p);
-    addLine({ lineId: uuid(), productId: p._id, name: p.name, qty: 1, unitPrice: p.currentPrice, modifiers: [], station: stationFor(p) });
+    addLine({ lineId: uuid(), productId: p._id, name: p.name, qty: Math.max(1, Number(quickQty) || 1), unitPrice: p.currentPrice, modifiers: [], station: stationFor(p) });
+    setQuickQty('');
   }
   async function dec(p: Product) {
     if (!order) {
@@ -649,12 +651,12 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex min-h-0 flex-1">
+    <div className="pos-screen flex h-full flex-col">
+      <div className="pos-main-row flex min-h-0 flex-1">
         {/* ── Product workspace ── */}
-        <section className="flex min-w-0 flex-1 flex-col">
-          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-card px-4 py-3">
-            <div className="relative min-w-[220px] flex-1">
+        <section className="pos-product-workspace flex min-w-0 flex-1 flex-col">
+          <div className="pos-menu-header flex flex-wrap items-center gap-2 border-b border-line bg-card px-4 py-3">
+            <div className="relative min-w-[180px] flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
               <Input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onSearchEnter()} placeholder="Search menu, SKU, PLU or scan barcode…" className="pl-9 pr-10" aria-label="Search products" />
               <ScanBarcode className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
@@ -679,12 +681,27 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
           {usingCache && (
             <div className="flex items-center gap-2 bg-warn-pale px-4 py-2 text-xs text-warn-ink"><CloudOff className="h-4 w-4" /> Showing the menu cached at {new Date(offlineCatalog!.savedAt).toLocaleString()}. Prices and stock may have changed.</div>
           )}
-          <div className="scroll-thin flex gap-3 overflow-x-auto px-4 py-3">
-            <CategoryCard active={category === 'all'} onClick={() => setCategory('all')} icon="layout-grid" name="All items" count={outletProducts.length} />
-            {QUICK_CATEGORIES.map((c) => <CategoryCard key={c.id} active={category === c.id} onClick={() => setCategory(c.id)} icon={c.icon} name={c.name} count={outletProducts.filter((p) => isQuickCategory(c.id, p, categoriesById.get(p.categoryId))).length} tone={c.tone} />)}
-            {outletCategories.map((c) => <CategoryCard key={c._id} active={category === c._id} onClick={() => setCategory(c._id)} icon={c.icon} name={c.name} count={outletProducts.filter((p) => p.categoryId === c._id).length} />)}
+          <div className="pos-family-tabs scroll-thin flex shrink-0 gap-2 overflow-x-auto px-3 py-2">
+            {QUICK_CATEGORIES.map((c) => <button key={c.id} className={cx(category === c.id && 'is-active')} onClick={() => setCategory(c.id)}>{c.name}</button>)}
+            <button className={cx(category === 'all' && 'is-active')} onClick={() => setCategory('all')}>All items</button>
           </div>
-          <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <div className="pos-catalog-body flex min-h-0 flex-1">
+            <aside className="pos-category-rail scroll-thin flex w-[150px] shrink-0 flex-col gap-1.5 overflow-y-auto border-r border-line p-2">
+              <CategoryCard active={category === 'all'} onClick={() => setCategory('all')} icon="layout-grid" name="All items" count={outletProducts.length} />
+              {outletCategories.map((c) => <CategoryCard key={c._id} active={category === c._id} onClick={() => setCategory(c._id)} icon={c.icon} name={c.name} count={outletProducts.filter((p) => p.categoryId === c._id).length} />)}
+            </aside>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <div className="pos-touch-tools flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+                <div className="pos-number-pad grid grid-cols-5 gap-1">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <button key={n} onClick={() => setQuickQty((v) => `${v}${n}`.slice(0, 2))}>{n}</button>)}
+                  <button aria-label="Increase quantity" onClick={() => setQuickQty((v) => String(Math.min(99, (Number(v) || 0) + 1)))}>+</button>
+                </div>
+                <button className="pos-new-bill" onClick={() => { setOrder(null); resetDraft(); setQuickQty(''); }}>New bill</button>
+                <button className={cx('pos-mode-shortcut', mode === 'takeaway' && 'is-active')} onClick={() => setMode(mode === 'takeaway' ? modes[0] : 'takeaway')}><span className="pos-checkbox" /> Take away</button>
+                <label className="pos-qty-entry">QTY: <input aria-label="Quantity to add" inputMode="numeric" placeholder="1" value={quickQty} onChange={(e) => setQuickQty(e.target.value.replace(/\D/g, '').slice(0, 2))} /></label>
+                <button className="pos-clear-qty" onClick={() => setQuickQty('')}>CLR</button>
+              </div>
+              <div className="pos-product-list scroll-thin min-h-0 flex-1 overflow-y-auto p-3">
             {!catalog ? (
               catalogQ.isError ? <Empty title="Menu unavailable" hint="The server is unreachable and no cached menu exists on this terminal yet." /> : (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">{Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="h-56" />)}</div>
@@ -692,15 +709,17 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
             ) : products.length === 0 ? (
               <Empty title="No products match" hint="Try another category or search term." />
             ) : (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-                {products.map((p) => <ProductCard key={p._id} product={p} kind={categoriesById.get(p.categoryId)?.kind ?? 'other'} qtyInCart={qtyInCart(p._id)} onAdd={() => quickAdd(p)} onDec={() => dec(p)} />)}
+              <div className="pos-touch-grid grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+                {products.map((p) => <ProductCard key={p._id} compact product={p} kind={categoriesById.get(p.categoryId)?.kind ?? 'other'} qtyInCart={qtyInCart(p._id)} onAdd={() => quickAdd(p)} onDec={() => dec(p)} />)}
               </div>
             )}
+              </div>
+            </div>
           </div>
         </section>
 
         {/* ── Order & checkout panel ── */}
-        <aside className={cx('flex-col border-l border-line bg-card md:flex md:w-[330px] md:shrink-0 xl:w-[400px]', showCart ? 'fixed inset-0 z-30 flex' : 'hidden')}>
+        <aside className={cx('pos-checkout-panel flex-col border-l border-line bg-card md:flex md:w-[330px] md:shrink-0 xl:w-[400px]', showCart ? 'fixed inset-0 z-30 flex' : 'hidden')}>
           <button className="flex items-center justify-between border-b border-line px-4 py-3 text-sm font-semibold md:hidden" onClick={() => setShowCart(false)}>← Back to menu</button>
           <div className="border-b border-line p-4">
             <div className="flex items-center justify-between">
@@ -883,7 +902,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
         </div>
       </div>
 
-      {modFor && catalog && <ModifierDialog product={modFor} groups={catalog.modifierGroups} station={stationFor(modFor)} onClose={() => setModFor(null)} onConfirm={(l) => { setModFor(null); addLine(l); }} />}
+      {modFor && catalog && <ModifierDialog product={modFor} groups={catalog.modifierGroups} station={stationFor(modFor)} onClose={() => setModFor(null)} onConfirm={(l) => { setModFor(null); addLine({ ...l, qty: l.qty * Math.max(1, Number(quickQty) || 1) }); setQuickQty(''); }} />}
       {paying && order && <PaymentDialog order={order} onClose={() => { setPaying(false); if (order.status === 'paid' || qc.getQueryData<{ order: Order }>(['order', order._id])?.order.status === 'paid') setOrder(null); }} onPaid={(o) => { qc.setQueryData(['order', o._id], { order: o }); qc.invalidateQueries({ queryKey: ['tables'] }); qc.invalidateQueries({ queryKey: ['catalog'] }); }} />}
       {offlineReceipt && <Modal open onClose={() => setOfflineReceipt(null)} title="Offline sale recorded" footer={<Button onClick={() => setOfflineReceipt(null)}>New order</Button>}><p className="text-sm">Cash sale of <b>{money(offlineReceipt.totals.total)}</b> saved on this terminal (ref {offlineReceipt.number.toUpperCase()}). It is <b>pending synchronisation</b> and will be verified by the server when the connection returns.</p></Modal>}
       {offlineOrderSaved && <Modal open onClose={() => setOfflineOrderSaved(null)} title="Order saved on this device" footer={<Button onClick={() => setOfflineOrderSaved(null)}>New order</Button>}><p className="text-sm"><b>{offlineOrderSaved.number}</b> · {offlineOrderSaved.items.reduce((sum, item) => sum + item.qty, 0)} items · estimated total <b>{money(offlineOrderSaved.total)}</b>.</p><p className="mt-2 text-sm text-ink-soft">This order is stored only on this device and will not sync to the server.</p></Modal>}
@@ -948,10 +967,9 @@ function IconBtn({ icon: I, label, onClick, disabled }: { icon: LucideIcon; labe
 }
 function CategoryCard({ active, onClick, icon, name, count, tone }: { active: boolean; onClick: () => void; icon: string; name: string; count: number; tone?: string }) {
   return (
-    <button onClick={onClick} className={cx('flex min-w-[132px] flex-col items-start gap-2 rounded-2xl border-2 bg-card p-3 text-left shadow-soft transition', active ? 'border-brand' : 'border-transparent hover:border-brand/30')}>
-      <span className={cx('grid h-11 w-11 place-items-center rounded-2xl', active ? 'bg-brand text-white' : tone ?? 'bg-brand-pale text-brand-dark')}><CategoryIcon name={icon} className="h-6 w-6" /></span>
-      <span className="text-sm font-semibold leading-tight">{name}</span>
-      <span className="text-xs text-ink-soft">{count} items</span>
+    <button onClick={onClick} className={cx('pos-category-button flex min-h-[62px] w-full items-center gap-2 rounded-lg border bg-card px-2 py-2 text-left shadow-soft transition', active ? 'border-[#c87932]' : 'border-line hover:border-brand/50')}>
+      <span className={cx('grid h-9 w-9 shrink-0 place-items-center rounded-md', active ? 'bg-brand-pale text-brand-dark' : tone ?? 'bg-page text-ink-soft')}><CategoryIcon name={icon} className="h-5 w-5" /></span>
+      <span className="min-w-0 flex-1"><span className="block text-xs font-bold leading-tight">{name}</span><span className="mt-0.5 block text-[10px] text-ink-soft">{count} items</span></span>
     </button>
   );
 }

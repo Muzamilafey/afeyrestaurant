@@ -103,6 +103,147 @@ body {
   }
 }
 
+/* Touch POS layout: category rail, quantity keypad, large menu tiles and a fixed bill panel. */
+.pos-screen {
+  background: #e7e9f1;
+  color: #202536;
+}
+.pos-product-workspace {
+  background: #e7e9f1;
+}
+.pos-menu-header {
+  min-height: 74px;
+  background: linear-gradient(180deg, #e8e9f2 0%, #c9cddd 100%);
+  border-bottom-color: #8f96ad;
+}
+.pos-menu-header > div:nth-child(2) button {
+  border: 1px solid #9ba2b7;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #e7e9f3, #bfc5d8);
+  color: #293149;
+  padding: 10px 13px;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 1px 2px #30364b30;
+}
+.pos-menu-header > div:nth-child(2) button:hover,
+.pos-menu-header > div:nth-child(2) button.bg-ink {
+  border-color: #c77c3a;
+  background: linear-gradient(180deg, #f4e9d9, #c8cad9);
+  color: #252b3d;
+}
+.pos-family-tabs {
+  background: linear-gradient(180deg, #c6cada, #d8dbe6);
+  border-bottom: 1px solid #999fb5;
+}
+.pos-family-tabs button {
+  min-width: 124px;
+  min-height: 48px;
+  padding: 8px 16px;
+  border: 1px solid #8d95ae;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #aab4cc, #737f9e);
+  color: #222a41;
+  font-family: Georgia, serif;
+  font-size: 14px;
+  font-weight: 800;
+  text-transform: uppercase;
+  box-shadow: inset 0 1px 0 #ffffff88, 0 1px 2px #30364b30;
+}
+.pos-family-tabs button.is-active { border: 2px solid #c87932; }
+.pos-catalog-body {
+  background: linear-gradient(115deg, #e1e3ed, #f0f0f5 58%, #d4d7e3);
+}
+.pos-category-rail {
+  background: #d5d8e4;
+  border-color: #a4aabd;
+}
+.pos-category-button {
+  background: linear-gradient(180deg, #f2f3f7, #cbd0df);
+  border-color: #929bb5;
+  box-shadow: 0 1px 2px #3c415522;
+}
+.pos-category-button:hover,
+.pos-category-button.border-\[\#c87932\] {
+  border-color: #c87932;
+}
+.pos-touch-tools {
+  background: linear-gradient(180deg, #dadce8, #c6cada);
+  border-color: #a4aabd;
+}
+.pos-number-pad {
+  width: 230px;
+  flex: 0 0 230px;
+}
+.pos-number-pad button {
+  min-height: 44px;
+  border: 1px solid #8d96b0;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #aab4cc, #697895);
+  color: #252c40;
+  font-size: 22px;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 #ffffff80, 0 1px 2px #30364b30;
+}
+.pos-number-pad button:active { background: #53617f; color: white; }
+.pos-new-bill,
+.pos-mode-shortcut,
+.pos-clear-qty {
+  min-height: 46px;
+  border: 1px solid #a1a6b6;
+  border-radius: 5px;
+  padding: 7px 12px;
+  font-size: 14px;
+  font-weight: 800;
+  text-transform: uppercase;
+  box-shadow: 0 1px 2px #30364b30;
+}
+.pos-new-bill { background: linear-gradient(180deg, #c4ce34, #a8b51c); color: #30340a; }
+.pos-mode-shortcut { display: inline-flex; align-items: center; gap: 6px; background: #f0db29; color: #302d14; }
+.pos-mode-shortcut.is-active { outline: 2px solid #b46a24; }
+.pos-checkbox { width: 15px; height: 15px; border: 1px solid #777; background: #f7f7f7; }
+.pos-mode-shortcut.is-active .pos-checkbox { background: #159b46; box-shadow: inset 0 0 0 3px white; }
+.pos-qty-entry { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; }
+.pos-qty-entry input { width: 64px; height: 42px; border: 1px solid #969bad; border-radius: 4px; background: #f8f8f8; padding: 4px 8px; text-align: center; font-size: 18px; font-weight: 700; }
+.pos-clear-qty { background: #16b844; color: #102617; font-size: 22px; }
+.pos-product-list { background: #e2e4ee; }
+.pos-touch-grid { align-content: start; }
+.pos-touch-product {
+  min-height: 74px;
+  border-color: #929bb5;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f4f4f7, #cbd1e1);
+  box-shadow: 0 1px 2px #30364b35;
+}
+.pos-touch-product.border-brand { border-color: #c87932; }
+.pos-touch-product > button:first-child { display: none; }
+.pos-touch-product > div:nth-child(2) { align-items: center; min-height: 72px; padding: 8px; text-align: center; }
+.pos-touch-product > div:nth-child(2) > p:first-child { font-size: 13px; font-weight: 800; text-transform: uppercase; }
+.pos-touch-product > div:nth-child(2) > div:nth-child(2) { display: none; }
+.pos-touch-product > div:nth-child(2) > div:last-child { width: 100%; justify-content: center; padding-top: 2px; }
+.pos-touch-product > div:nth-child(2) > div:last-child > div:first-child p:first-child { font-size: 12px; }
+.pos-touch-product > div:nth-child(2) > div:last-child > button,
+.pos-touch-product > div:nth-child(2) > div:last-child > div button { width: 30px; height: 30px; border-radius: 5px; }
+.pos-checkout-panel { background: #e8e9f1; }
+.pos-checkout-panel > div:first-of-type { background: #d2d5e2; border-color: #9da4bb; }
+.pos-checkout-panel input,
+.pos-checkout-panel select { border-radius: 4px; }
+.periodic-report-form input[type='date'] { background: #f3f4f7; border-color: #9ba2b7; }
+.periodic-report-form select { background-color: #80d8d5; border-color: #438f93; }
+.periodic-report-form input[type='checkbox'],
+.periodic-report-form input[type='radio'] { accent-color: #168d8c; }
+.periodic-report-form > div:first-child h2 { color: #3b4258; letter-spacing: 0.08em; text-transform: uppercase; }
+.periodic-report-form .bg-warn-pale { background: #f0db29; color: #39320e; }
+
+@media (max-width: 767px) {
+  .pos-main-row { flex-direction: column; }
+  .pos-category-rail { width: 100%; max-height: 82px; flex-direction: row; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid #a4aabd; }
+  .pos-category-button { min-width: 136px; }
+  .pos-number-pad { width: 180px; flex-basis: 180px; }
+  .pos-number-pad button { min-height: 38px; font-size: 18px; }
+  .pos-touch-tools { max-height: 160px; overflow-y: auto; }
+}
+
 @media print {
   body * {
     visibility: hidden;
@@ -119,4 +260,19 @@ body {
     font-family: 'Courier New', monospace;
     font-size: 11px;
   }
+}
+
+@media print {
+  body.print-periodic-report * { visibility: hidden; }
+  body.print-periodic-report .periodic-print-area,
+  body.print-periodic-report .periodic-print-area * { visibility: visible; }
+  body.print-periodic-report .periodic-print-area {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    color: #111;
+    background: #fff;
+  }
+  body.print-periodic-report .periodic-print-area section { border: 0; box-shadow: none; }
+  body.print-periodic-report .periodic-print-area button { display: none; }
 }

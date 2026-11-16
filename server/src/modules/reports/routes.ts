@@ -15,7 +15,7 @@ const OUTLET = { $ifNull: ['$outlet', { $cond: [{ $eq: ['$type', 'bar_counter'] 
 
 const zFilter = z.object({
   from: z.coerce.date().optional(), to: z.coerce.date().optional(), branchId: z.string().optional(), // a branch id or "all"
-  cashierId: z.string().optional(), waiterId: z.string().optional(), categoryId: z.string().optional(), method: z.string().optional(), outlet: z.enum(['restaurant', 'bar']).optional(), format: z.enum(['json', 'csv']).optional(),
+  cashierId: z.string().optional(), waiterId: z.string().optional(), categoryId: z.string().optional(), method: z.string().optional(), source: z.enum(['pos', 'offline', 'online', 'api', 'qr']).optional(), outlet: z.enum(['restaurant', 'bar']).optional(), format: z.enum(['json', 'csv']).optional(),
 });
 type Filter = z.infer<typeof zFilter>;
 
@@ -43,6 +43,7 @@ m.route({ method: 'get', path: '/sales', summary: 'Sales dashboard: revenue, tre
   const match: Record<string, unknown> = { tenantId: s.tenantId, branchId: { $in: s.branchIds }, status: 'paid', paidAt: { $gte: s.from, $lte: s.to } };
   if (oid(query.cashierId)) match.cashierId = oid(query.cashierId);
   if (oid(query.waiterId)) match.waiterId = oid(query.waiterId);
+  if (query.source) match.source = query.source;
   // Orders from before outlets existed count as bar when they were bar-counter orders, otherwise restaurant.
   if (query.outlet) match.$expr = { $eq: [OUTLET, query.outlet] };
   const days = (s.to.getTime() - s.from.getTime()) / 86400_000;
@@ -56,7 +57,7 @@ m.route({ method: 'get', path: '/sales', summary: 'Sales dashboard: revenue, tre
     Order.aggregate([
       { $match: match }, { $unwind: '$items' }, { $match: { 'items.voided': { $ne: true }, ...(oid(query.categoryId) ? { 'items.categoryId': oid(query.categoryId) } : {}) } },
       { $group: { _id: { product: '$items.productId', category: '$items.categoryId' }, name: { $first: '$items.name' }, qty: { $sum: '$items.qty' }, revenue: { $sum: '$items.lineTotal' }, comps: { $sum: { $cond: ['$items.complimentary', '$items.qty', 0] } } } },
-      { $lookup: { from: 'categories', localField: '_id.category', foreignField: '_id', as: 'c' } }, { $project: { name: 1, qty: 1, revenue: 1, comps: 1, category: { $first: '$c.name' } } }, { $sort: { revenue: -1 } },
+      { $lookup: { from: 'categories', localField: '_id.category', foreignField: '_id', as: 'c' } }, { $project: { name: 1, qty: 1, revenue: 1, comps: 1, categoryId: '$_id.category', category: { $first: '$c.name' } } }, { $sort: { revenue: -1 } },
     ]),
     Order.aggregate([{ $match: { tenantId: s.tenantId, branchId: { $in: s.branchIds }, updatedAt: { $gte: s.from, $lte: s.to } } }, { $unwind: '$items' }, { $match: { 'items.voided': true, 'items.voidReason': { $exists: true } } }, { $group: { _id: null, count: { $sum: 1 }, value: { $sum: { $multiply: ['$items.qty', '$items.unitPrice'] } } } }]),
     Order.aggregate([{ $match: match }, { $group: { _id: OUTLET, revenue: { $sum: '$totals.total' }, orders: { $sum: 1 } } }, { $sort: { revenue: -1 } }]),
@@ -95,7 +96,7 @@ m.route({ method: 'get', path: '/sales', summary: 'Sales dashboard: revenue, tre
 
 m.route({ method: 'get', path: '/sales/export', summary: 'Export paid orders as CSV', auth: 'tenant', permission: P.REPORTS_SALES, query: zFilter, raw: true }, async ({ ctx, query, res }) => {
   const s = scope(ctx, query);
-  const orders = await Order.find({ tenantId: s.tenantId, branchId: { $in: s.branchIds }, status: 'paid', paidAt: { $gte: s.from, $lte: s.to }, ...(query.outlet ? { $expr: { $eq: [OUTLET, query.outlet] } } : {}) }).sort({ paidAt: 1 }).limit(50000).lean();
+  const orders = await Order.find({ tenantId: s.tenantId, branchId: { $in: s.branchIds }, status: 'paid', paidAt: { $gte: s.from, $lte: s.to }, ...(query.source ? { source: query.source } : {}), ...(oid(query.categoryId) ? { items: { $elemMatch: { categoryId: oid(query.categoryId), voided: { $ne: true } } } } : {}), ...(query.outlet ? { $expr: { $eq: [OUTLET, query.outlet] } } : {}) }).sort({ paidAt: 1 }).limit(50000).lean();
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="sales-${s.from.toISOString().slice(0, 10)}.csv"`);
   res.send(toCsv(orders.map((o) => ({ receipt: o.receiptNumber, order: o.number, paidAt: o.paidAt, outlet: o.outlet ?? (o.type === 'bar_counter' ? 'bar' : 'restaurant'), type: o.type, table: o.tableNumber, waiter: o.waiterName, subtotal: (o.totals!.subtotal / 100).toFixed(2), discount: (o.totals!.discount / 100).toFixed(2), service: (o.totals!.serviceCharge / 100).toFixed(2), tax: ((o.totals!.taxInclusive + o.totals!.taxExclusive) / 100).toFixed(2), total: (o.totals!.total / 100).toFixed(2), refunded: (o.totals!.refunded / 100).toFixed(2), source: o.source }))));

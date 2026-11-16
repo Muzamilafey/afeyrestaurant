@@ -18,11 +18,11 @@ export function ProductImage({ product, kind, className }: { product: Product; k
   );
 }
 
-export function ProductCard({ product, kind, qtyInCart, onAdd, onDec }: { product: Product; kind: string; qtyInCart: number; onAdd: () => void; onDec: () => void }) {
+export function ProductCard({ product, kind, qtyInCart, onAdd, onDec, compact = false }: { product: Product; kind: string; qtyInCart: number; onAdd: () => void; onDec: () => void; compact?: boolean }) {
   const selected = qtyInCart > 0;
   const disabled = !product.available;
   return (
-    <div className={cx('group relative flex flex-col overflow-hidden rounded-2xl border-2 bg-card shadow-soft transition', selected ? 'border-brand' : 'border-transparent', disabled && 'opacity-60')}>
+    <div className={cx('product-card group relative flex flex-col overflow-hidden rounded-2xl border-2 bg-card shadow-soft transition', compact && 'pos-touch-product', selected ? 'border-brand' : 'border-transparent', disabled && 'opacity-60')}>
       <button type="button" disabled={disabled} onClick={onAdd} className="relative aspect-[4/3] w-full overflow-hidden" aria-label={`Add ${product.name}`}>
         <ProductImage product={product} kind={kind} className="transition group-hover:scale-[1.03]" />
         <div className="absolute left-2 top-2 flex flex-wrap gap-1">
