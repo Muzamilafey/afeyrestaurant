@@ -53,10 +53,10 @@ m.route({ method: 'get', path: '/t/:token', summary: 'Guest: menu for this table
     restaurant: tenant.name, branding: { logoUrl: tenant.branding?.logoUrl ?? null, color: tenant.branding?.primaryColor ?? '#07963C' }, branch: branch.name,
     table: { number: table.number, area: area?.name ?? null },
     canPay: branch.settings?.qrOrdering?.payByMpesa !== false, requireAccept: branch.settings?.qrOrdering?.requireAccept !== false,
-    categories: cats.filter((c) => visible.some((p) => String(p.categoryId) === String(c._id))).map((c) => ({ id: c._id, name: c.name, icon: c.icon })),
+    categories: cats.filter((c) => visible.some((p) => (p.categoryIds?.length ? p.categoryIds : [p.categoryId]).some((id) => String(id) === String(c._id)))).map((c) => ({ id: c._id, name: c.name, icon: c.icon })),
     products: visible.map((p) => {
       const price = resolvePrice(p, { branchId: branch._id, happyHours: branch.settings?.happyHours as never, now });
-      return { id: p._id, name: p.name, description: p.description, imageUrl: p.imageUrl, categoryId: p.categoryId, dietary: p.dietary, price: 'price' in price ? price.price : p.price, happyHour: 'happyHour' in price ? price.happyHour : false, variants: p.variants ?? [], modifierGroupIds: p.modifierGroupIds ?? [], isCombo: !!p.combo?.isCombo };
+      return { id: p._id, name: p.name, description: p.description, imageUrl: p.imageUrl, categoryId: p.categoryId, categoryIds: p.categoryIds?.length ? p.categoryIds : [p.categoryId], dietary: p.dietary, price: 'price' in price ? price.price : p.price, happyHour: 'happyHour' in price ? price.happyHour : false, variants: p.variants ?? [], modifierGroupIds: p.modifierGroupIds ?? [], isCombo: !!p.combo?.isCombo };
     }),
     modifierGroups: groups.map((g) => ({ id: g._id, name: g.name, minSelect: g.minSelect ?? 0, maxSelect: g.maxSelect ?? 1, options: (g.options ?? []).filter((o) => o.active !== false).map((o) => ({ id: (o as { _id?: Types.ObjectId })._id, name: o.name, priceDelta: o.priceDelta ?? 0 })) })),
   };

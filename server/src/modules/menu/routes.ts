@@ -38,6 +38,7 @@ m.route({ method: 'put', path: '/modifier-groups/:id', summary: 'Update modifier
 
 const zProduct = z.object({
   categoryId: zId, name: z.string().min(1).max(100), description: z.string().max(500).optional(), imageUrl: z.string().max(500).optional(),
+  categoryIds: z.array(zId).min(1).max(20).optional(),
   sku: z.string().max(40).optional(), barcode: z.string().max(40).optional(), plu: z.string().max(10).optional(), price: zMoney,
   branchPrices: z.array(z.object({ branchId: zId, price: zMoney })).optional(), happyHourPrice: zMoney.nullable().optional(),
   variants: z.array(z.object({ name: z.string().min(1).max(40), price: zMoney, sku: z.string().optional() })).max(10).optional(),
@@ -51,6 +52,18 @@ const zProduct = z.object({
   combo: z.object({ isCombo: z.boolean(), items: z.array(z.object({ productId: zId, qty: z.number().positive() })) }).optional(),
   prepMinutes: z.number().int().min(0).max(240).optional(), sortOrder: z.number().int().optional(),
 });
+
+function assignedCategoryIds(product: { categoryId: unknown; categoryIds?: unknown[] }) {
+  const ids = (product.categoryIds ?? []).map(String).filter(Boolean);
+  return ids.length ? [...new Set(ids)] : [String(product.categoryId)];
+}
+
+async function ensureProductCategories(tenantId: unknown, categoryIds: string[]) {
+  const unique = [...new Set(categoryIds)];
+  const found = await Category.countDocuments({ tenantId, _id: { $in: unique } });
+  if (found !== unique.length) throw badRequest('One or more selected categories are unknown');
+  return unique;
+}
 
 /** POS catalogue: products with current price, availability and stock warnings for the active branch. */
 m.route({ method: 'get', path: '/catalog', summary: 'POS catalogue for the active branch', permission: P.MENU_VIEW }, async ({ ctx }) => {
@@ -80,6 +93,7 @@ m.route({ method: 'get', path: '/catalog', summary: 'POS catalogue for the activ
       const scheduled = (!p.availability?.days?.length || p.availability.days.includes(now.day)) && inWindow(now.time, p.availability?.start, p.availability?.end);
       return {
         ...p,
+        categoryIds: assignedCategoryIds(p),
         currentPrice: 'price' in price ? price.price : p.price,
         happyHour: 'happyHour' in price ? price.happyHour : false,
         available: p.status === 'available' && scheduled && servingsLeft !== 0,
@@ -126,18 +140,21 @@ m.route(
 
 m.route({ method: 'get', path: '/products', summary: 'List/search products (name, SKU, barcode, PLU)', permission: P.MENU_VIEW, query: z.object({ q: z.string().max(60).optional(), categoryId: zId.optional(), status: z.string().optional() }) }, async ({ ctx, query }) => {
   const f: Record<string, unknown> = { tenantId: ctx.tenantId };
-  if (query.categoryId) f.categoryId = query.categoryId;
+  const clauses: Record<string, unknown>[] = [];
+  if (query.categoryId) clauses.push({ $or: [{ categoryId: query.categoryId }, { categoryIds: query.categoryId }] });
   if (query.status) f.status = query.status;
   if (query.q) {
     const rx = new RegExp(query.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    f.$or = [{ name: rx }, { sku: query.q }, { barcode: query.q }, { plu: query.q }];
+    clauses.push({ $or: [{ name: rx }, { sku: query.q }, { barcode: query.q }, { plu: query.q }] });
   }
+  if (clauses.length) f.$and = clauses;
   return Product.find(f).sort({ sortOrder: 1, name: 1 }).limit(500).lean();
 });
 
 m.route({ method: 'post', path: '/products', summary: 'Create product', permission: P.MENU_MANAGE, body: zProduct, status: 201 }, async ({ ctx, body, req }) => {
-  if (!(await Category.exists({ tenantId: ctx.tenantId, _id: body.categoryId }))) throw badRequest('Unknown category');
-  const p = await Product.create({ ...body, tenantId: ctx.tenantId });
+  const categoryIds = await ensureProductCategories(ctx.tenantId, body.categoryIds?.length ? body.categoryIds : [body.categoryId]);
+  if (!categoryIds.includes(body.categoryId)) throw badRequest('The primary category must also be assigned to the product');
+  const p = await Product.create({ ...body, categoryIds, tenantId: ctx.tenantId });
   await audit(ctx, { action: 'menu.product_created', entity: 'Product', entityId: p._id, after: { name: p.name, price: p.price } }, req);
   return p;
 });
@@ -146,6 +163,12 @@ m.route({ method: 'patch', path: '/products/:id', summary: 'Update product (pric
   const p = await Product.findOne({ tenantId: ctx.tenantId, _id: params.id });
   if (!p) throw notFound('Product');
   const { priceChangeReason, ...patch } = body;
+  const requestedCategoryIds = patch.categoryIds ?? (patch.categoryId ? [patch.categoryId] : assignedCategoryIds(p));
+  const categoryIds = await ensureProductCategories(ctx.tenantId, requestedCategoryIds);
+  const primaryCategoryId = patch.categoryId ?? (categoryIds.includes(String(p.categoryId)) ? String(p.categoryId) : categoryIds[0]);
+  if (!categoryIds.includes(primaryCategoryId)) throw badRequest('The primary category must also be assigned to the product');
+  patch.categoryId = primaryCategoryId;
+  patch.categoryIds = categoryIds;
   const priceChanged = (patch.price !== undefined && patch.price !== p.price) || patch.branchPrices !== undefined || patch.happyHourPrice !== undefined || patch.variants !== undefined;
   if (priceChanged && !ctx.permissions.has(P.MENU_PRICE_CHANGE)) throw new AppError(403, 'FORBIDDEN', 'Missing permission: menu.price_change');
   if (patch.price !== undefined && patch.price !== p.price) {

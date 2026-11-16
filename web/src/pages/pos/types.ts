@@ -3,7 +3,7 @@ export interface ModifierOption { _id: string; name: string; priceDelta: number;
 export interface ModifierGroup { _id: string; name: string; minSelect: number; maxSelect: number; options: ModifierOption[] }
 export interface Product {
   _id: string; name: string; description?: string; imageUrl?: string; sku?: string; barcode?: string; plu?: string; price: number; currentPrice: number;
-  categoryId: string; dietary: string[]; allergens?: string[]; ageRestricted: boolean; modifierGroupIds: string[]; variants: Array<{ name: string; price: number }>;
+  categoryId: string; categoryIds?: string[]; dietary: string[]; allergens?: string[]; ageRestricted: boolean; modifierGroupIds: string[]; variants: Array<{ name: string; price: number }>;
   available: boolean; unavailableReason: string | null; servingsLeft: number | null; lowStock: boolean; happyHour: boolean; status: string;
 }
 export interface Catalog { categories: Category[]; products: Product[]; modifierGroups: ModifierGroup[]; taxes: unknown[]; serverTime: string }

@@ -44,7 +44,7 @@ export default function SettingsPage() {
   );
 }
 
-interface Product { _id: string; name: string; categoryId: string; price: number; sku?: string; barcode?: string; plu?: string; status: string; imageUrl?: string; description?: string; dietary: string[]; allergens: string[]; ageRestricted: boolean; modifierGroupIds: string[]; taxRateIds: string[]; happyHourPrice?: number | null; station: string; variants: Array<{ name: string; price: number }>; branchPrices: Array<{ branchId: string; price: number }>; combo?: { isCombo: boolean; items: Array<{ productId: string; qty: number }> }; etims?: { itemClsCd?: string; taxTyCd?: string } }
+interface Product { _id: string; name: string; categoryId: string; categoryIds?: string[]; price: number; sku?: string; barcode?: string; plu?: string; status: string; imageUrl?: string; description?: string; dietary: string[]; allergens: string[]; ageRestricted: boolean; modifierGroupIds: string[]; taxRateIds: string[]; happyHourPrice?: number | null; station: string; variants: Array<{ name: string; price: number }>; branchPrices: Array<{ branchId: string; price: number }>; combo?: { isCombo: boolean; items: Array<{ productId: string; qty: number }> }; etims?: { itemClsCd?: string; taxTyCd?: string } }
 interface Cat { _id: string; name: string; icon: string; kind: string; station: string; sortOrder: number }
 const PRODUCT_QUICK_CATEGORIES = [
   { name: 'Breakfast', iconName: 'croissant', Icon: Croissant, kind: 'food', station: 'kitchen', tone: 'bg-amber-50 text-amber-700' },
@@ -66,13 +66,22 @@ function Menu() {
   const [cat, setCat] = useState<Partial<Cat> | null>(null);
   const [grp, setGrp] = useState<null | { _id?: string; name: string; minSelect: number; maxSelect: number; options: Array<{ _id?: string; name: string; priceDelta: number }> }>(null);
   const cname = (id: string) => cats.data?.find((c) => c._id === id)?.name ?? '—';
+  const assignedIds = (product: Partial<Product>) => product.categoryIds?.length ? product.categoryIds : (product.categoryId ? [product.categoryId] : []);
+  const setPrimaryCategory = (id: string) => setEdit((current) => current ? { ...current, categoryId: id, categoryIds: [...new Set([...assignedIds(current), id])] } : current);
+  const toggleAssignedCategory = (id: string, checked: boolean) => setEdit((current) => {
+    if (!current) return current;
+    const currentIds = assignedIds(current);
+    const nextIds = checked ? [...new Set([...currentIds, id])] : currentIds.filter((categoryId) => categoryId !== id);
+    if (!nextIds.length) return current;
+    return { ...current, categoryIds: nextIds, categoryId: nextIds.includes(current.categoryId ?? '') ? current.categoryId : nextIds[0] };
+  });
   const invalidate = () => { qc.invalidateQueries({ queryKey: ['products'] }); qc.invalidateQueries({ queryKey: ['catalog'] }); qc.invalidateQueries({ queryKey: ['categories'] }); qc.invalidateQueries({ queryKey: ['modifier-groups'] }); };
 
   async function chooseQuickCategory(choice: typeof PRODUCT_QUICK_CATEGORIES[number]) {
     if (!edit || !cats.data || creatingQuickCategory) return;
     const existing = cats.data.find((c) => c.name.trim().toLowerCase() === choice.name.toLowerCase());
     if (existing) {
-      setEdit((current) => current ? { ...current, categoryId: existing._id, station: 'inherit' } : current);
+      setEdit((current) => current ? { ...current, categoryId: existing._id, categoryIds: [...new Set([...assignedIds(current), existing._id])], station: 'inherit' } : current);
       return;
     }
     setCreatingQuickCategory(choice.name);
@@ -80,7 +89,7 @@ function Menu() {
       const created = await post<Cat>('/menu/categories', { name: choice.name, icon: choice.iconName, kind: choice.kind, station: choice.station, sortOrder: cats.data.length });
       qc.setQueryData<Cat[]>(['categories'], (current) => [...(current ?? []), created]);
       qc.invalidateQueries({ queryKey: ['catalog'] });
-      setEdit((current) => current ? { ...current, categoryId: created._id, station: 'inherit' } : current);
+      setEdit((current) => current ? { ...current, categoryId: created._id, categoryIds: [...new Set([...assignedIds(current), created._id])], station: 'inherit' } : current);
       toast(`${choice.name} category added`);
     } catch (e) {
       handleError(e);
@@ -91,7 +100,7 @@ function Menu() {
 
   async function saveProduct() {
     if (!edit) return;
-    const body = { categoryId: edit.categoryId, name: edit.name, description: edit.description || undefined, imageUrl: edit.imageUrl, sku: edit.sku || undefined, barcode: edit.barcode || undefined, plu: edit.plu || undefined, price: edit.price, happyHourPrice: edit.happyHourPrice ?? null, status: edit.status, dietary: edit.dietary, allergens: edit.allergens, ageRestricted: edit.ageRestricted, modifierGroupIds: edit.modifierGroupIds, taxRateIds: edit.taxRateIds, station: edit.station, variants: edit.variants, combo: edit.combo?.isCombo ? { isCombo: true, items: (edit.combo.items ?? []).filter((c) => c.productId && c.qty > 0) } : { isCombo: false, items: [] }, etims: { itemClsCd: edit.etims?.itemClsCd?.trim() ?? '', taxTyCd: edit.etims?.taxTyCd ?? '' } };
+    const body = { categoryId: edit.categoryId, categoryIds: assignedIds(edit), name: edit.name, description: edit.description || undefined, imageUrl: edit.imageUrl, sku: edit.sku || undefined, barcode: edit.barcode || undefined, plu: edit.plu || undefined, price: edit.price, happyHourPrice: edit.happyHourPrice ?? null, status: edit.status, dietary: edit.dietary, allergens: edit.allergens, ageRestricted: edit.ageRestricted, modifierGroupIds: edit.modifierGroupIds, taxRateIds: edit.taxRateIds, station: edit.station, variants: edit.variants, combo: edit.combo?.isCombo ? { isCombo: true, items: (edit.combo.items ?? []).filter((c) => c.productId && c.qty > 0) } : { isCombo: false, items: [] }, etims: { itemClsCd: edit.etims?.itemClsCd?.trim() ?? '', taxTyCd: edit.etims?.taxTyCd ?? '' } };
     try {
       if (edit._id) {
         let reason: string | undefined;
@@ -126,10 +135,10 @@ function Menu() {
   const DIET = ['vegetarian', 'vegan', 'halal', 'gluten_free', 'spicy', 'dairy_free', 'contains_nuts'];
   return (
     <div className="space-y-4">
-      <Card title="Products" actions={<Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setEdit({ status: 'available', dietary: [], allergens: [], modifierGroupIds: [], taxRateIds: taxes.data?.filter((t) => t.active).map((t) => t._id) ?? [], station: 'inherit', variants: [], price: 0, categoryId: cats.data?.[0]?._id })}>Product</Button>}>
-        <DataTable rows={products.data} loading={products.isLoading} rowKey={(r) => r._id} onRowClick={(r) => setEdit(r)} columns={[
+      <Card title="Products" actions={<Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setEdit({ status: 'available', dietary: [], allergens: [], modifierGroupIds: [], taxRateIds: taxes.data?.filter((t) => t.active).map((t) => t._id) ?? [], station: 'inherit', variants: [], price: 0, categoryId: cats.data?.[0]?._id, categoryIds: cats.data?.[0]?._id ? [cats.data[0]._id] : [] })}>Product</Button>}>
+        <DataTable rows={products.data} loading={products.isLoading} rowKey={(r) => r._id} onRowClick={(r) => setEdit({ ...r, categoryIds: assignedIds(r) })} columns={[
           { key: 'n', header: 'Product', render: (r) => <div><p className="font-semibold">{r.name}</p><p className="text-xs text-ink-soft">{r.sku} {r.plu && `· PLU ${r.plu}`} {r.barcode && `· ${r.barcode}`}</p></div> },
-          { key: 'c', header: 'Category', render: (r) => cname(r.categoryId) }, { key: 'p', header: 'Price', render: (r) => money(r.price) },
+          { key: 'c', header: 'Categories', render: (r) => assignedIds(r).map(cname).join(', ') }, { key: 'p', header: 'Price', render: (r) => money(r.price) },
           { key: 'd', header: 'Labels', render: (r) => <div className="flex flex-wrap gap-1">{r.ageRestricted && <Pill color="dark">18+</Pill>}{r.dietary.map((d) => <Pill key={d}>{d}</Pill>)}</div> },
           { key: 's', header: 'Status', render: (r) => <StatusPill status={r.status === 'sold_out' ? 'out' : r.status === 'available' ? 'available' : r.status} /> },
         ]} />
@@ -147,7 +156,21 @@ function Menu() {
         <Modal open onClose={() => !uploadingImage && setEdit(null)} title={edit._id ? `Edit ${edit.name}` : 'New product'} size="xl" footer={<Button disabled={uploadingImage} onClick={saveProduct}>{uploadingImage ? 'Uploading image…' : 'Save'}</Button>}>
           <div className="grid gap-3 md:grid-cols-3">
             <Field label="Name" className="md:col-span-2"><Input value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
-            <Field label="Category"><Select value={edit.categoryId ?? ''} onChange={(e) => setEdit({ ...edit, categoryId: e.target.value })}>{cats.data?.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}</Select></Field>
+            <Field label="Primary category" hint="Controls prep station and category-based pricing"><Select value={edit.categoryId ?? ''} onChange={(e) => setPrimaryCategory(e.target.value)}>{cats.data?.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}</Select></Field>
+            <div className="md:col-span-3">
+              <p className="label">Assigned categories</p>
+              <p className="mb-2 text-xs text-ink-soft">Choose every menu category where this product should appear. The primary category also controls preparation routing.</p>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {cats.data?.map((c) => {
+                  const selected = assignedIds(edit).includes(c._id);
+                  const onlyCategory = selected && assignedIds(edit).length === 1;
+                  return <label key={c._id} className={cx('flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium', selected ? 'border-brand bg-brand-pale text-brand-dark' : 'border-line')}>
+                    <input type="checkbox" checked={selected} disabled={onlyCategory} onChange={(e) => toggleAssignedCategory(c._id, e.target.checked)} />
+                    <span>{c.name}</span>{edit.categoryId === c._id && <span className="ml-auto text-[10px] font-bold uppercase tracking-wide">Primary</span>}
+                  </label>;
+                })}
+              </div>
+            </div>
             <div className="md:col-span-3">
               <p className="label">Quick categories</p>
               <p className="mb-2 text-xs text-ink-soft">Choose a category, or add it to your menu if it does not exist yet.</p>
@@ -155,7 +178,7 @@ function Menu() {
                 {PRODUCT_QUICK_CATEGORIES.map((choice) => {
                   const { name, Icon, tone } = choice;
                   const existing = cats.data?.find((c) => c.name.trim().toLowerCase() === name.toLowerCase());
-                  const selected = !!existing && edit.categoryId === existing._id;
+                  const selected = !!existing && assignedIds(edit).includes(existing._id);
                   return <button key={name} type="button" disabled={!cats.data || !!creatingQuickCategory} onClick={() => void chooseQuickCategory(choice)} className={cx('flex items-center gap-2 rounded-xl border-2 p-2.5 text-left text-sm font-semibold transition disabled:opacity-60', selected ? 'border-brand bg-brand-pale text-brand-dark' : 'border-line bg-card hover:border-brand/40')}>
                     <span className={cx('grid h-10 w-10 shrink-0 place-items-center rounded-xl', selected ? 'bg-brand text-white' : tone)}>{creatingQuickCategory === name ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-r-transparent" /> : <Icon className="h-5 w-5" />}</span>
                     <span className="min-w-0"><span className="block truncate">{name}</span><span className="block text-[11px] font-normal text-ink-soft">{existing ? 'Select' : 'Add & select'}</span></span>

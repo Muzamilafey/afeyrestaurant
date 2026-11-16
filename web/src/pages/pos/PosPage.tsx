@@ -48,15 +48,18 @@ function CategoryIcon({ name, className }: { name: string; className?: string })
   const I = CATEGORY_ICONS[name] ?? Utensils;
   return <I className={className} />;
 }
-function isQuickCategory(id: string, product: Product, category?: { name: string; kind: string }) {
-  const categoryName = category?.name.toLowerCase() ?? '';
+function productCategoryIds(product: Product) {
+  return product.categoryIds?.length ? product.categoryIds : [product.categoryId];
+}
+function isQuickCategory(id: string, product: Product, categories: Array<{ name: string; kind: string }> = []) {
+  const categoryName = categories.map((category) => category.name.toLowerCase()).join(' ');
   const productName = product.name.toLowerCase();
-  const kind = category?.kind ?? 'other';
+  const kinds = categories.map((category) => category.kind);
   const breakfast = /breakfast|morning/.test(categoryName) || /\b(egg|omelet|omelette|pancake|waffle|toast|porridge|oatmeal|mandazi|croissant|sausage)\b/.test(productName);
   const snack = /snack|starter|side|dessert|pastry|bakery/.test(categoryName) || /\b(chips|fries|samosa|nuggets|cake|cookie|crisps|popcorn|mandazi|spring roll)\b/.test(productName);
   if (id === 'quick:breakfast') return breakfast;
-  if (id === 'quick:lunch') return /lunch|mains?|grill|pizza|burger|main course/.test(categoryName) || (kind === 'food' && !breakfast && !snack);
-  if (id === 'quick:drinks') return kind === 'soft_drink' || ALCOHOL.includes(kind) || /drink|beverage|bar|coffee|tea|juice|soda|water/.test(categoryName) || /\b(tea|coffee|juice|soda|water|cola|lemonade)\b/.test(productName);
+  if (id === 'quick:lunch') return /lunch|mains?|grill|pizza|burger|main course/.test(categoryName) || (kinds.includes('food') && !breakfast && !snack);
+  if (id === 'quick:drinks') return kinds.some((kind) => kind === 'soft_drink' || ALCOHOL.includes(kind)) || /drink|beverage|bar|coffee|tea|juice|soda|water/.test(categoryName) || /\b(tea|coffee|juice|soda|water|cola|lemonade)\b/.test(productName);
   if (id === 'quick:snacks') return snack;
   return false;
 }
@@ -201,9 +204,10 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
   }, [offlineOrderSaved, orderId, order, params, mode, tableId, online, offlineTables, tablesQ.isSuccess, pickTableFor, waiter]);
 
   const categoriesById = useMemo(() => new Map(catalog?.categories.map((c) => [c._id, c]) ?? []), [catalog]);
+  // The primary category controls prep station and outlet; extra categories only add menu placements.
   const inOutlet = (categoryId: string) => (categoriesById.get(categoryId)?.station === 'bar') === (outlet === 'bar');
   const outletProducts = useMemo(() => (catalog?.products ?? []).filter((p) => fullMenu || inOutlet(p.categoryId)), [catalog, fullMenu, outlet, categoriesById]); // eslint-disable-line react-hooks/exhaustive-deps
-  const outletCategories = useMemo(() => (catalog?.categories ?? []).filter((c) => outletProducts.some((p) => p.categoryId === c._id)), [catalog, outletProducts]);
+  const outletCategories = useMemo(() => (catalog?.categories ?? []).filter((c) => outletProducts.some((p) => productCategoryIds(p).includes(c._id))), [catalog, outletProducts]);
   const soldOutCount = (catalog?.products ?? []).filter((p) => p.status === 'sold_out').length;
   const kindFilters = KIND_FILTERS.filter((k) => k.id === 'all' || outletProducts.some((p) => { const ck = categoriesById.get(p.categoryId)?.kind ?? ''; return k.id === 'alcohol' ? ALCOHOL.includes(ck) : ck === k.id; }));
   const products = useMemo(() => {
@@ -211,7 +215,8 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
     const term = q.trim().toLowerCase();
     return outletProducts.filter((p) => {
       const c = categoriesById.get(p.categoryId);
-      if (category !== 'all' && (category.startsWith('quick:') ? !isQuickCategory(category, p, c) : p.categoryId !== category)) return false;
+      const productCategories = productCategoryIds(p).map((id) => categoriesById.get(id)).filter((item): item is NonNullable<typeof item> => !!item);
+      if (category !== 'all' && (category.startsWith('quick:') ? !isQuickCategory(category, p, productCategories) : !productCategoryIds(p).includes(category))) return false;
       if (kind !== 'all' && !(kind === 'alcohol' ? ALCOHOL.includes(c?.kind ?? '') : c?.kind === kind)) return false;
       if (term && !(p.name.toLowerCase().includes(term) || p.sku?.toLowerCase() === term || p.barcode === term || p.plu === term)) return false;
       return true;
@@ -701,7 +706,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
           <div className="pos-catalog-body flex min-h-0 flex-1">
             <aside className="pos-category-rail scroll-thin flex w-[150px] shrink-0 flex-col gap-1.5 overflow-y-auto border-r border-line p-2">
               <CategoryCard active={category === 'all'} onClick={() => setCategory('all')} icon="layout-grid" name="All items" count={outletProducts.length} />
-              {outletCategories.map((c) => <CategoryCard key={c._id} active={category === c._id} onClick={() => setCategory(c._id)} icon={c.icon} name={c.name} count={outletProducts.filter((p) => p.categoryId === c._id).length} />)}
+              {outletCategories.map((c) => <CategoryCard key={c._id} active={category === c._id} onClick={() => setCategory(c._id)} icon={c.icon} name={c.name} count={outletProducts.filter((p) => productCategoryIds(p).includes(c._id)).length} />)}
             </aside>
             <div className="flex min-w-0 flex-1 flex-col">
               <div className="pos-touch-tools flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">

@@ -49,6 +49,8 @@ const productSchema = new Schema(
   {
     tenantId: tenantRef,
     categoryId: { type: Schema.Types.ObjectId, ref: 'Category', required: true, index: true },
+    /** Extra POS/menu placements. categoryId remains the primary station and pricing category. */
+    categoryIds: { type: [{ type: Schema.Types.ObjectId, ref: 'Category' }], default: [] },
     name: { type: String, required: true, trim: true },
     description: String,
     imageUrl: String,

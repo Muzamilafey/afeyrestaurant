@@ -21,6 +21,7 @@ export interface PricableProduct {
   _id: Types.ObjectId;
   price: number;
   categoryId: Types.ObjectId;
+  categoryIds?: Types.ObjectId[];
   branchPrices?: Array<{ branchId?: Types.ObjectId | null; price?: number | null }>;
   happyHourPrice?: number | null;
   variants?: Array<{ name?: string | null; price?: number | null }>;
@@ -43,7 +44,7 @@ export function resolvePrice(p: PricableProduct, opts: { branchId: Types.ObjectI
   }
   let happyHour = false;
   const hh = (opts.happyHours ?? []).find(
-    (h) => (!h.days?.length || h.days.includes(opts.now.day)) && inWindow(opts.now.time, h.start, h.end) && (!h.categoryIds?.length || h.categoryIds.some((c) => String(c) === String(p.categoryId))),
+    (h) => (!h.days?.length || h.days.includes(opts.now.day)) && inWindow(opts.now.time, h.start, h.end) && (!h.categoryIds?.length || h.categoryIds.some((c) => (p.categoryIds?.length ? p.categoryIds : [p.categoryId]).some((id) => String(c) === String(id)))),
   );
   if (hh) {
     happyHour = true;

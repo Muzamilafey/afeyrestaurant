@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import { Bell, CheckCircle2, ChefHat, Loader2, Minus, Plus, Receipt, ShoppingBag, Smartphone, X } from 'lucide-react';
 import { money, uuid } from '@/lib/format';
 
-interface Product { id: string; name: string; description?: string; imageUrl?: string; categoryId: string; price: number; happyHour: boolean; variants: Array<{ name: string; price: number }>; modifierGroupIds: string[]; dietary: string[] }
+interface Product { id: string; name: string; description?: string; imageUrl?: string; categoryId: string; categoryIds?: string[]; price: number; happyHour: boolean; variants: Array<{ name: string; price: number }>; modifierGroupIds: string[]; dietary: string[] }
 interface Group { id: string; name: string; minSelect: number; maxSelect: number; options: Array<{ id: string; name: string; priceDelta: number }> }
 interface Menu { restaurant: string; branding: { logoUrl: string | null; color: string }; branch: string; table: { number: string; area: string | null }; canPay: boolean; requireAccept: boolean; categories: Array<{ id: string; name: string }>; products: Product[]; modifierGroups: Group[] }
 interface CartLine { key: string; productId: string; name: string; qty: number; unit: number; variant?: string; modifiers: Array<{ groupId: string; optionId: string; name: string }>; notes?: string }
@@ -50,7 +50,7 @@ export default function GuestTable() {
   const flash = (m: string) => { setToast(m); setTimeout(() => setToast(''), 3500); };
 
   const color = menu?.branding.color ?? '#07963C';
-  const products = useMemo(() => (menu?.products ?? []).filter((p) => cat === 'all' || p.categoryId === cat), [menu, cat]);
+  const products = useMemo(() => (menu?.products ?? []).filter((p) => cat === 'all' || (p.categoryIds?.length ? p.categoryIds : [p.categoryId]).includes(cat)), [menu, cat]);
   const cartTotal = cart.reduce((s, l) => s + l.unit * l.qty, 0);
   const cartCount = cart.reduce((s, l) => s + l.qty, 0);
 
