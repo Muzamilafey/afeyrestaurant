@@ -31,7 +31,7 @@ export function ModifierDialog({ product, groups, station, onClose, onConfirm }:
     <Modal
       open
       onClose={onClose}
-      title={product.name}
+      title={product.name.toLocaleUpperCase()}
       footer={
         <div className="flex w-full items-center justify-between gap-3">
           <div className="flex items-center gap-2 rounded-xl bg-page p-1">

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { TrendingUp, Receipt, Wallet, Percent, Download, Package, AlertTriangle, FileSpreadsheet, Printer, ClipboardList } from 'lucide-react';
+import { TrendingUp, Receipt, Wallet, Percent, Download, Package, AlertTriangle, FileSpreadsheet, FileDown, Printer, ClipboardList } from 'lucide-react';
 import { download, get } from '@/lib/api';
 import { money, titleCase } from '@/lib/format';
 import { Button, Card, DataTable, Input, Modal, PageHeader, Pill, Select, Skeleton, Stat, Tabs, ErrorBox } from '@/components/ui';
@@ -89,6 +89,7 @@ export default function ReportsPage() {
   const [reportSort, setReportSort] = useState<'name' | 'qty' | 'revenue'>('name');
   const [reportExport, setReportExport] = useState(false);
   const [paperSize, setPaperSize] = useState<'A4' | 'B5'>('A4');
+  const [pdfOnReady, setPdfOnReady] = useState(false);
   const q = { ...r.query, branchId: branch || undefined, outlet: outlet || undefined, source: source || undefined, categoryId: categoryId || undefined };
   const periodicQuery = {
     from: dayStart(reportFrom, timezone).toISOString(), to: dayEnd(reportTo, timezone).toISOString(),
@@ -107,6 +108,10 @@ export default function ReportsPage() {
     setTab(nextTab);
     setPeriodicOpen(false);
   };
+  const openPeriodicPdf = () => {
+    setPdfOnReady(true);
+    applyPeriodicFilters('grouped');
+  };
   const exportPeriodicBills = () => download('/reports/sales/export', periodicQuery, 'periodic-bill-sales.csv');
   return (
     <div>
@@ -121,7 +126,7 @@ export default function ReportsPage() {
       } />
       <Tabs tabs={[{ id: 'sales', label: 'Sales', hidden: !can('reports.sales') }, { id: 'grouped', label: 'Grouped sales', hidden: !can('reports.sales') }, { id: 'inventory', label: 'Inventory & costs', hidden: !can('reports.inventory') }, { id: 'kitchen', label: 'Kitchen & tables', hidden: !can('reports.sales') }, { id: 'eod', label: 'End of day', hidden: !can('reports.sales', 'cash.session_view_all') }]} value={tab} onChange={setTab} />
       {tab === 'sales' && <Sales q={q} />}
-      {tab === 'grouped' && <GroupedSales q={q} sort={reportSort} paperSize={paperSize} timezone={timezone} />}
+      {tab === 'grouped' && <GroupedSales q={q} sort={reportSort} paperSize={paperSize} timezone={timezone} businessName={session?.business?.name ?? 'Sales report'} pdfOnReady={pdfOnReady} onPdfOpened={() => setPdfOnReady(false)} />}
       {tab === 'inventory' && <Inventory q={q} />}
       {tab === 'kitchen' && <KitchenTables q={q} />}
       {tab === 'eod' && <EndOfDay branchId={branch || undefined} />}
@@ -148,7 +153,7 @@ export default function ReportsPage() {
             <label className="text-sm font-semibold">Item source<Select className="mt-1" value={reportSource} onChange={(e) => setReportSource(e.target.value)}><option value="">All sources</option><option value="pos">POS</option><option value="offline">Offline POS</option><option value="online">Online</option><option value="api">API</option><option value="qr">QR order</option></Select></label>
             <label className="text-sm font-semibold">Item category / department<Select className="mt-1" value={reportCategory} onChange={(e) => setReportCategory(e.target.value)}><option value="">All departments</option>{[...new Map((periodicCategoryOptions.data?.allItems ?? []).filter((item) => item.categoryId).map((item) => [item.categoryId!, item.category ?? 'Uncategorised'])).entries()].map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select></label>
           </div>
-          <p className="text-xs text-ink-soft">CSV files open in Excel. Use print from the grouped report to choose A4 or B5 paper.</p>
+          <p className="text-xs text-ink-soft">CSV files open in Excel. The PDF option opens the print window; choose Save as PDF and use the selected A4 or B5 page size.</p>
           <div className="grid gap-2 sm:grid-cols-3">
             <Button variant="secondary" icon={<ClipboardList className="h-4 w-4" />} onClick={() => applyPeriodicFilters('sales')}>Sale point sales report</Button>
             <Button icon={<FileSpreadsheet className="h-4 w-4" />} disabled={periodicData.isLoading} onClick={() => {
@@ -158,7 +163,7 @@ export default function ReportsPage() {
             }}>Periodic grouped sales report</Button>
             <Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={exportPeriodicBills}>Periodic bill sales report</Button>
           </div>
-          <div className="flex items-center justify-between border-t border-line pt-3 text-xs text-ink-soft"><span>Print page: {paperSize}</span><Button size="sm" variant="ghost" icon={<Printer className="h-4 w-4" />} onClick={() => { setPeriodicOpen(false); applyPeriodicFilters('grouped'); window.setTimeout(() => printWithPaper(paperSize), 300); }}>Print grouped report</Button></div>
+          <div className="flex items-center justify-between border-t border-line pt-3 text-xs text-ink-soft"><span>PDF page size: {paperSize}</span><Button size="sm" variant="ghost" icon={<FileDown className="h-4 w-4" />} onClick={openPeriodicPdf}>Save grouped report as PDF</Button></div>
         </div>
       </Modal>
     </div>
@@ -186,13 +191,17 @@ function exportGroupedCsv(items: SalesItem[], sort: 'name' | 'qty' | 'revenue', 
 
 function printWithPaper(size: 'A4' | 'B5') {
   const style = document.createElement('style');
-  style.textContent = `@page { size: ${size} portrait; }`;
+  style.textContent = `@page { size: ${size} portrait; margin: 14mm 12mm; }`;
   document.head.appendChild(style);
   document.body.classList.add('print-periodic-report');
   const cleanup = () => { document.body.classList.remove('print-periodic-report'); style.remove(); };
   window.addEventListener('afterprint', cleanup, { once: true });
   window.print();
   window.setTimeout(cleanup, 1500);
+}
+
+function formatPeriodDate(value: string | undefined, timezone: string) {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: timezone, dateStyle: 'medium' }).format(new Date(value ?? new Date()));
 }
 
 function dateKeyAt(value: string | Date, timezone: string) {
@@ -286,14 +295,33 @@ function Sales({ q }: { q: Record<string, string | undefined> }) {
   );
 }
 
-function GroupedSales({ q, sort, paperSize, timezone }: { q: Record<string, string | undefined>; sort: 'name' | 'qty' | 'revenue'; paperSize: 'A4' | 'B5'; timezone: string }) {
+function GroupedSales({ q, sort, paperSize, timezone, businessName, pdfOnReady, onPdfOpened }: { q: Record<string, string | undefined>; sort: 'name' | 'qty' | 'revenue'; paperSize: 'A4' | 'B5'; timezone: string; businessName: string; pdfOnReady: boolean; onPdfOpened: () => void }) {
   const { data, isLoading, error, refetch } = useQuery<SalesResp>({ queryKey: ['report-sales', q], queryFn: () => get('/reports/sales', q) });
+  useEffect(() => {
+    if (!pdfOnReady) return;
+    if (error) { onPdfOpened(); return; }
+    if (isLoading || !data) return;
+    const timer = window.setTimeout(() => { printWithPaper(paperSize); onPdfOpened(); }, 100);
+    return () => window.clearTimeout(timer);
+  }, [pdfOnReady, isLoading, data, error, paperSize, onPdfOpened]);
   if (error) return <ErrorBox error={error} onRetry={() => refetch()} />;
   if (isLoading || !data) return <Skeleton className="h-72" />;
   const items = orderedItems((data.allItems ?? []).filter((item) => !q.categoryId || item.categoryId === q.categoryId), sort);
   return (
     <div className="periodic-print-area space-y-4">
-      <Card title="Periodic grouped sales report" actions={<><Button size="sm" variant="secondary" icon={<Download className="h-4 w-4" />} onClick={() => exportGroupedCsv(items, sort, dateKeyAt(q.to ?? new Date(), timezone), q.categoryId)}>CSV</Button><Button size="sm" variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => printWithPaper(paperSize)}>Print {paperSize}</Button></>}>
+      <header className="periodic-print-heading">
+        <p className="periodic-print-business">{businessName}</p>
+        <h1>Periodic grouped sales report</h1>
+        <p>{formatPeriodDate(q.from, timezone)} - {formatPeriodDate(q.to, timezone)}</p>
+        <p className="periodic-print-filters">{q.outlet ? titleCase(q.outlet) : 'All sale points'} | {q.source ? titleCase(q.source) : 'All sources'} | {items.find((item) => item.categoryId === q.categoryId)?.category ?? (q.categoryId ? 'Selected department' : 'All departments')}</p>
+        <p className="periodic-print-generated">Generated {new Intl.DateTimeFormat('en-GB', { timeZone: timezone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date())}</p>
+      </header>
+      <div className="periodic-print-summary grid gap-3 sm:grid-cols-3">
+        <div><span>Items</span><strong>{items.length}</strong></div>
+        <div><span>Quantity sold</span><strong>{items.reduce((sum, item) => sum + item.qty, 0).toLocaleString()}</strong></div>
+        <div><span>Total sales</span><strong>{money(items.reduce((sum, item) => sum + item.revenue, 0))}</strong></div>
+      </div>
+      <Card title="Sales by item" actions={<><Button size="sm" variant="secondary" icon={<Download className="h-4 w-4" />} onClick={() => exportGroupedCsv(items, sort, dateKeyAt(q.to ?? new Date(), timezone), q.categoryId)}>CSV</Button><Button size="sm" variant="secondary" icon={<FileDown className="h-4 w-4" />} onClick={() => printWithPaper(paperSize)}>Save / print PDF</Button></>}>
         <p className="mb-3 text-xs text-ink-soft">Grouped by item, sorted by {sort === 'name' ? 'name' : sort === 'qty' ? 'quantity sold' : 'total sales'}.</p>
         <DataTable rows={items} empty="No item sales in this period" rowKey={(item) => item.name + (item.categoryId ?? '')} columns={[
           { key: 'n', header: 'Item', render: (item) => item.name },

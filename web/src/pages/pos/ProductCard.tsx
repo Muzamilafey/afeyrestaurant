@@ -37,7 +37,7 @@ export function ProductCard({ product, kind, qtyInCart, onAdd, onDec, compact = 
         )}
       </button>
       <div className="flex flex-1 flex-col gap-1 p-3">
-        <p className="line-clamp-2 text-sm font-semibold leading-snug">{product.name}</p>
+        <p className="line-clamp-2 text-sm font-semibold leading-snug uppercase">{product.name}</p>
         <div className="flex flex-wrap gap-1">
           {product.dietary.includes('vegetarian') || product.dietary.includes('vegan') ? <span className="pill bg-brand-pale px-1.5 text-[10px] text-brand-dark"><Leaf className="h-3 w-3" />{product.dietary.includes('vegan') ? 'Vegan' : 'Veg'}</span> : null}
           {product.dietary.includes('spicy') && <span className="pill bg-danger-pale px-1.5 text-[10px] text-danger"><Flame className="h-3 w-3" />Spicy</span>}

@@ -295,7 +295,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
   }
   async function voidLine(lineId: string, name: string) {
     if (!order) return changeQty(lineId, 0);
-    const c = await confirm({ title: `Void ${name}?`, message: 'Voids are recorded with your name and reason. Items already sent to the kitchen/bar need manager approval.', reason: true, danger: true, confirmLabel: 'Void item' });
+    const c = await confirm({ title: `Void ${name.toLocaleUpperCase()}?`, message: 'Voids are recorded with your name and reason. Items already sent to the kitchen/bar need manager approval.', reason: true, danger: true, confirmLabel: 'Void item' });
     if (!c.ok) return;
     try {
       await withApproval((approval) => post(`/orders/${order._id}/items/${lineId}/void`, { reason: c.reason, approval }));
@@ -611,7 +611,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
     const hit = catalog.products.find((p) => p.barcode === term || p.sku?.toLowerCase() === term.toLowerCase() || p.plu === term);
     if (hit) {
       if (hit.available) quickAdd(hit);
-      else toast(`${hit.name} is unavailable`, 'error');
+      else toast(`${hit.name.toLocaleUpperCase()} is unavailable`, 'error');
       setQ('');
     }
   }
@@ -795,7 +795,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
                   // Combo parts: shown under their combo with their kitchen/bar status; changed through the combo.
                   if ((l as { parentLineId?: string }).parentLineId) return (
                     <li key={l.lineId} className="-mt-1 flex items-center gap-2 border-l-2 border-brand/30 py-1 pl-3 text-xs text-ink-soft">
-                      <span className="flex-1">{l.qty} × {l.name}</span>
+                      <span className="flex-1">{l.qty} × <span className="uppercase">{l.name}</span></span>
                       {order && status && status !== 'new' && <StatusPill status={status} />}
                       {(l as { station?: string }).station === 'bar' ? <Martini className="h-3.5 w-3.5" /> : <ChefHat className="h-3.5 w-3.5" />}
                     </li>
@@ -804,7 +804,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
                     <li key={l.lineId} className="py-3">
                       <div className="flex items-start gap-2">
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold leading-tight">{l.name}</p>
+                          <p className="text-sm font-semibold leading-tight uppercase">{l.name}</p>
                           {l.modifiers.length > 0 && <p className="text-xs text-ink-soft">{l.modifiers.map((m) => m.name).join(', ')}</p>}
                           {l.notes && <p className="text-xs italic text-warn-ink">“{l.notes}”</p>}
                           <div className="mt-1 flex items-center gap-1.5">
@@ -1096,7 +1096,7 @@ function LocalOrdersDialog({ orders, onClose }: { orders: LocalOfflineOrder[]; o
               </div>
               {order.customerName && <p className="mt-2 text-xs text-ink-soft">Customer: {order.customerName}{order.customerPhone ? ` · ${order.customerPhone}` : ''}</p>}
               <div className="mt-3 space-y-1 border-t border-line pt-2">
-                {order.items.map((item) => <div key={item.lineId} className="flex justify-between gap-3 text-sm"><span>{item.qty} × {item.name}{item.variant ? ` · ${item.variant}` : ''}{item.modifiers.length ? ` · ${item.modifiers.join(', ')}` : ''}</span><span className="shrink-0">{money(item.qty * item.unitPrice)}</span></div>)}
+                {order.items.map((item) => <div key={item.lineId} className="flex justify-between gap-3 text-sm"><span>{item.qty} × <span className="uppercase">{item.name}</span>{item.variant ? ` · ${item.variant}` : ''}{item.modifiers.length ? ` · ${item.modifiers.join(', ')}` : ''}</span><span className="shrink-0">{money(item.qty * item.unitPrice)}</span></div>)}
               </div>
               {order.deliveryAddress && <p className="mt-2 text-xs text-ink-soft">Delivery: {order.deliveryAddress}</p>}
             </article>
@@ -1126,7 +1126,7 @@ function SplitDialog({ order, onClose, onDone }: { order: Order; onClose: () => 
       <div className="space-y-2">
         {lines.map((l) => (
           <div key={l.lineId} className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2">
-            <span className="text-sm">{l.name} <span className="text-ink-soft">× {l.qty}</span></span>
+            <span className="text-sm"><span className="uppercase">{l.name}</span> <span className="text-ink-soft">× {l.qty}</span></span>
             <Input type="number" min={0} max={l.qty} step={1} className="w-20" value={sel[l.lineId] ?? 0} onChange={(e) => setSel({ ...sel, [l.lineId]: Math.min(l.qty, Math.max(0, Number(e.target.value))) })} />
           </div>
         ))}
