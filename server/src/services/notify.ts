@@ -47,7 +47,7 @@ export function emailHtml(brand: { name: string; color?: string; logoUrl?: strin
 
 /** Queue a notification. Returns the job (existing job if the dedupe key was already used). */
 /** Messages for staff/management — never redirected to the customer WhatsApp channel. */
-const INTERNAL_EVENTS = new Set(['manager_sales_summary', 'low_stock_alert', 'integration_failure', 'staff_attendance', 'subscription_expiry', 'test', 'password_reset', 'login_alert']);
+const INTERNAL_EVENTS = new Set(['manager_sales_summary', 'daily_report_pdf', 'low_stock_alert', 'integration_failure', 'staff_attendance', 'subscription_expiry', 'test', 'password_reset', 'login_alert']);
 
 export async function notify(tenantId: Types.ObjectId, input: NotifyInput) {
   // Customer SMS can go by WhatsApp instead of, or as well as, SMS (Integrations → WhatsApp → "Use for customer messages").

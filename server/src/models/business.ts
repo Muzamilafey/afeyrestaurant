@@ -42,6 +42,9 @@ const tenantSchema = new Schema(
       alertEmails: [String],
       alertPhones: [String],
       dailySummary: { type: Boolean, default: false },
+      dailyReportPdfEnabled: { type: Boolean, default: false },
+      dailyReportPdfEmail: { type: String, default: '' },
+      dailyReportPdfTime: { type: String, default: '20:00' },
       lowStockAlerts: { type: Boolean, default: true },
       /** Whether this business operates a bar and should show bar navigation. */
       barEnabled: { type: Boolean, default: false },

@@ -156,16 +156,16 @@ function Menu() {
         <Modal open onClose={() => !uploadingImage && setEdit(null)} title={edit._id ? `Edit ${edit.name}` : 'New product'} size="xl" footer={<Button disabled={uploadingImage} onClick={saveProduct}>{uploadingImage ? 'Uploading image…' : 'Save'}</Button>}>
           <div className="grid gap-3 md:grid-cols-3">
             <Field label="Name" className="md:col-span-2"><Input value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
-            <Field label="Primary category" hint="Controls prep station and category-based pricing"><Select value={edit.categoryId ?? ''} onChange={(e) => setPrimaryCategory(e.target.value)}>{cats.data?.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}</Select></Field>
+            <Field label="Primary category" hint="Controls prep station routing. Category promotions use all assigned categories."><Select value={edit.categoryId ?? ''} onChange={(e) => setPrimaryCategory(e.target.value)}>{cats.data?.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}</Select></Field>
             <div className="md:col-span-3">
               <p className="label">Assigned categories</p>
-              <p className="mb-2 text-xs text-ink-soft">Choose every menu category where this product should appear. The primary category also controls preparation routing.</p>
+              <p className="mb-2 text-xs text-ink-soft">Choose every menu category where this product should appear (up to 20). The primary category controls preparation routing; assigned categories also apply to category promotions.</p>
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {cats.data?.map((c) => {
                   const selected = assignedIds(edit).includes(c._id);
                   const onlyCategory = selected && assignedIds(edit).length === 1;
                   return <label key={c._id} className={cx('flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium', selected ? 'border-brand bg-brand-pale text-brand-dark' : 'border-line')}>
-                    <input type="checkbox" checked={selected} disabled={onlyCategory} onChange={(e) => toggleAssignedCategory(c._id, e.target.checked)} />
+                    <input type="checkbox" checked={selected} disabled={onlyCategory || (!selected && assignedIds(edit).length >= 20)} onChange={(e) => toggleAssignedCategory(c._id, e.target.checked)} />
                     <span>{c.name}</span>{edit.categoryId === c._id && <span className="ml-auto text-[10px] font-bold uppercase tracking-wide">Primary</span>}
                   </label>;
                 })}
@@ -179,7 +179,7 @@ function Menu() {
                   const { name, Icon, tone } = choice;
                   const existing = cats.data?.find((c) => c.name.trim().toLowerCase() === name.toLowerCase());
                   const selected = !!existing && assignedIds(edit).includes(existing._id);
-                  return <button key={name} type="button" disabled={!cats.data || !!creatingQuickCategory} onClick={() => void chooseQuickCategory(choice)} className={cx('flex items-center gap-2 rounded-xl border-2 p-2.5 text-left text-sm font-semibold transition disabled:opacity-60', selected ? 'border-brand bg-brand-pale text-brand-dark' : 'border-line bg-card hover:border-brand/40')}>
+                  return <button key={name} type="button" disabled={!cats.data || !!creatingQuickCategory || (assignedIds(edit).length >= 20 && !selected)} onClick={() => void chooseQuickCategory(choice)} className={cx('flex items-center gap-2 rounded-xl border-2 p-2.5 text-left text-sm font-semibold transition disabled:opacity-60', selected ? 'border-brand bg-brand-pale text-brand-dark' : 'border-line bg-card hover:border-brand/40')}>
                     <span className={cx('grid h-10 w-10 shrink-0 place-items-center rounded-xl', selected ? 'bg-brand text-white' : tone)}>{creatingQuickCategory === name ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-r-transparent" /> : <Icon className="h-5 w-5" />}</span>
                     <span className="min-w-0"><span className="block truncate">{name}</span><span className="block text-[11px] font-normal text-ink-soft">{existing ? 'Select' : 'Add & select'}</span></span>
                   </button>;
@@ -273,7 +273,7 @@ function Business() {
         toast(`Logo saved, but the app icon could not be made: ${(e as Error).message}`, 'info');
       }
     }
-    return patch('/admin/tenant', { name: f.name, kraPin: f.kraPin, contactEmail: f.contactEmail || undefined, contactPhone: f.contactPhone, branding: { primaryColor: f.branding.primaryColor, receiptHeader: f.branding.receiptHeader, receiptFooter: f.branding.receiptFooter, logoUrl: f.branding.logoUrl ?? '', appIcons }, settings: { discountApprovalThresholdBps: Number(s.discountApprovalThresholdBps), loyaltyPointsPer100: Number(s.loyaltyPointsPer100), costingPolicy: s.costingPolicy, allowNegativeStock: s.allowNegativeStock, mpesaTimeoutSeconds: Number(s.mpesaTimeoutSeconds), offlineAllowedActions: s.offlineAllowedActions, alertEmails: s.alertEmails, dailySummary: s.dailySummary, lowStockAlerts: s.lowStockAlerts, barEnabled: !!s.barEnabled, accommodationEnabled: !!s.accommodationEnabled } }).then(async () => { await refreshSession(); qc.invalidateQueries({ queryKey: ['public-business'] }); toast('Business settings saved'); }).catch(handleError);
+    return patch('/admin/tenant', { name: f.name, kraPin: f.kraPin, contactEmail: f.contactEmail || undefined, contactPhone: f.contactPhone, branding: { primaryColor: f.branding.primaryColor, receiptHeader: f.branding.receiptHeader, receiptFooter: f.branding.receiptFooter, logoUrl: f.branding.logoUrl ?? '', appIcons }, settings: { discountApprovalThresholdBps: Number(s.discountApprovalThresholdBps), loyaltyPointsPer100: Number(s.loyaltyPointsPer100), costingPolicy: s.costingPolicy, allowNegativeStock: s.allowNegativeStock, mpesaTimeoutSeconds: Number(s.mpesaTimeoutSeconds), offlineAllowedActions: s.offlineAllowedActions, alertEmails: s.alertEmails, dailySummary: s.dailySummary, dailyReportPdfEnabled: !!s.dailyReportPdfEnabled, dailyReportPdfEmail: s.dailyReportPdfEmail?.trim() ?? '', dailyReportPdfTime: s.dailyReportPdfTime ?? '20:00', lowStockAlerts: s.lowStockAlerts, barEnabled: !!s.barEnabled, accommodationEnabled: !!s.accommodationEnabled } }).then(async () => { await refreshSession(); qc.invalidateQueries({ queryKey: ['public-business'] }); toast('Business settings saved'); }).catch(handleError);
   };
   return (
     <Card title="Business settings" actions={<Button size="sm" onClick={save}>Save</Button>}>
@@ -308,6 +308,16 @@ function Business() {
         <Field label="Inventory costing"><Select value={s.costingPolicy} onChange={(e) => setF({ ...f, settings: { ...s, costingPolicy: e.target.value } })}><option value="fifo">FIFO</option><option value="weighted_average">Weighted average</option></Select></Field>
         <Field label="M-Pesa prompt timeout (s)"><Input inputMode="numeric" value={s.mpesaTimeoutSeconds} onChange={(e) => setF({ ...f, settings: { ...s, mpesaTimeoutSeconds: e.target.value } })} /></Field>
         <Field label="Alert emails (comma separated)"><Input value={(s.alertEmails ?? []).join(', ')} onChange={(e) => setF({ ...f, settings: { ...s, alertEmails: e.target.value.split(',').map((x: string) => x.trim()).filter(Boolean) } })} /></Field>
+        <div className="rounded-2xl border border-line bg-page p-4 md:col-span-3">
+          <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_220px]">
+            <Field label="Daily PDF report email" hint="The grouped sales report is sent here as a formatted PDF, including every item sold."><Input type="email" value={s.dailyReportPdfEmail ?? ''} placeholder="manager@example.com" onChange={(e) => setF({ ...f, settings: { ...s, dailyReportPdfEmail: e.target.value } })} /></Field>
+            <Field label="Send time" hint={`Business timezone: ${s.timezone ?? 'Africa/Nairobi'}`}><Input type="time" value={s.dailyReportPdfTime ?? '20:00'} onChange={(e) => setF({ ...f, settings: { ...s, dailyReportPdfTime: e.target.value } })} /></Field>
+          </div>
+          <div className="mt-3 space-y-2">
+            <Toggle checked={!!s.dailyReportPdfEnabled} onChange={(v) => setF({ ...f, settings: { ...s, dailyReportPdfEnabled: v } })} label="Automatically email the daily sales report as a PDF" />
+            <p className="text-xs text-ink-soft">Uses the business timezone and all active branches. Device-only offline sales appear after they sync. Make sure an email / SMTP integration is enabled under Integrations.</p>
+          </div>
+        </div>
         <div className="flex flex-col gap-2 md:col-span-3">
           <Toggle checked={!!s.barEnabled} onChange={(v) => setF({ ...f, settings: { ...s, barEnabled: v } })} label="Enable bar" />
           <Toggle checked={!!s.accommodationEnabled} onChange={(v) => setF({ ...f, settings: { ...s, accommodationEnabled: v } })} label="Enable accommodation bookings" />

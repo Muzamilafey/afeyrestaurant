@@ -1,5 +1,5 @@
 import type { Types } from 'mongoose';
-import { PaymentAttempt, Reservation, Tenant, Branch, Order } from '../models';
+import { PaymentAttempt, Reservation, Tenant, Branch, Order, NotificationJob, IntegrationConfiguration } from '../models';
 import { processNotificationQueue, notify } from '../services/notify';
 import { queryAttempt } from '../services/payments';
 import { lowStockItems } from '../modules/inventory/routes';
@@ -7,6 +7,8 @@ import { localParts } from '../services/pricing';
 import { logger } from '../lib/logger';
 import { isLiveCopy, runLiveSync } from '../services/liveSync';
 import { processEtims } from '../services/etims';
+import { buildZReport } from '../services/zReport';
+import { createDailySalesReportPdf } from '../services/dailyReportPdf';
 
 const G = { skipTenantGuard: true };
 
@@ -75,6 +77,44 @@ export async function dailyTasks() {
   }
 }
 
+/** Email a complete grouped sales PDF once the configured local send time has passed. */
+export async function scheduledDailyPdfReports() {
+  const tenants = await Tenant.find({ 'settings.dailyReportPdfEnabled': true }).lean();
+  for (const t of tenants) {
+    const recipient = t.settings?.dailyReportPdfEmail?.trim();
+    const sendTime = t.settings?.dailyReportPdfTime;
+    if (!recipient || !sendTime) continue;
+    const tz = t.settings?.timezone ?? 'Africa/Nairobi';
+    const { date, time } = localParts(tz);
+    if (time < sendTime) continue;
+    const dedupeKey = `daily-pdf:${date}:${recipient.toLowerCase()}`;
+    if (await NotificationJob.exists({ tenantId: t._id, dedupeKey })) continue;
+    // Leave the day eligible if SMTP has not been configured yet; it can send once it is enabled.
+    const emailEnabled = await IntegrationConfiguration.exists({ tenantId: t._id, kind: 'email', enabled: true });
+    if (!emailEnabled) continue;
+    const branches = await Branch.find({ tenantId: t._id, active: true }).select('_id').lean();
+    if (!branches.length) continue;
+    const branchIds = branches.map((b) => b._id as Types.ObjectId);
+    const report = await buildZReport(t._id as Types.ObjectId, branchIds, date);
+    const items = await Order.aggregate([
+      { $match: { tenantId: t._id, branchId: { $in: branchIds }, status: 'paid', paidAt: { $gte: report.from, $lt: report.to } } },
+      { $unwind: '$items' },
+      { $match: { 'items.voided': { $ne: true } } },
+      { $group: { _id: { productId: '$items.productId', name: '$items.name', categoryId: '$items.categoryId' }, qty: { $sum: '$items.qty' }, revenue: { $sum: '$items.lineTotal' } } },
+      { $lookup: { from: 'categories', localField: '_id.categoryId', foreignField: '_id', as: 'categoryDoc' } },
+      { $project: { _id: 0, name: '$_id.name', productId: '$_id.productId', qty: 1, revenue: 1, category: { $ifNull: [{ $arrayElemAt: ['$categoryDoc.name', 0] }, 'Uncategorised'] } } },
+      { $sort: { category: 1, name: 1 } },
+    ]);
+    const pdf = await createDailySalesReportPdf(report, items);
+    await notify(t._id as Types.ObjectId, {
+      event: 'daily_report_pdf', channel: 'email', to: recipient,
+      vars: { branch_name: report.branches.join(', ') || 'All branches', date, total_sales: (report.sales.gross / 100).toFixed(2), order_count: report.sales.orders },
+      dedupeKey,
+      attachments: [{ filename: `daily-sales-report-${date}.pdf`, contentType: 'application/pdf', content: pdf.toString('base64') }],
+    });
+  }
+}
+
 /** Start in-process schedules. Each task is guarded against overlapping runs. */
 export function startScheduler() {
   const timers: NodeJS.Timeout[] = [];
@@ -100,6 +140,7 @@ export function startScheduler() {
   every(5_000, 'mpesa-reconcile', reconcileMpesa);
   every(5 * 60_000, 'reservation-reminders', reservationReminders);
   every(60 * 60_000, 'daily', dailyTasks);
+  every(60_000, 'daily-pdf-reports', scheduledDailyPdfReports);
   every(20_000, 'etims', () => processEtims());
   every(15_000, 'live-sync', () => runLiveSync().catch((e) => logger.warn({ err: e instanceof Error ? e.message : e }, 'Live sync: will retry')));
   logger.info('Background scheduler started');

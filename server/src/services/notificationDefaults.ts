@@ -20,6 +20,9 @@ export const DEFAULT_TEMPLATES: Record<string, { sms?: string; email?: { subject
     sms: '{{restaurant_name}} {{branch_name}} {{date}}: Sales KSh {{total_sales}}, {{order_count}} orders.',
     email: { subject: 'Daily sales summary — {{branch_name}} {{date}}', body: 'Sales: KSh {{total_sales}}\nOrders: {{order_count}}\nAverage order: KSh {{avg_order}}\n\n{{details}}' },
   },
+  daily_report_pdf: {
+    email: { subject: 'Daily sales report — {{restaurant_name}} — {{date}}', body: 'Your daily sales report for {{date}} is attached as a PDF.\n\nGross sales: KSh {{total_sales}}\nOrders: {{order_count}}\nBranches: {{branch_name}}\n\nSent by Chili POS.' },
+  },
   low_stock_alert: {
     sms: '{{restaurant_name}} {{branch_name}}: low stock — {{items}}',
     email: { subject: 'Low stock alert — {{branch_name}}', body: 'The following items are at or below their minimum level:\n\n{{items}}' },

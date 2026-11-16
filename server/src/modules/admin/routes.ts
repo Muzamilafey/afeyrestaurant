@@ -27,7 +27,8 @@ m.route(
         timezone: z.string().optional(), discountApprovalThresholdBps: z.number().int().min(0).max(10000).optional(), loyaltyPointsPer100: z.number().min(0).max(100).optional(),
         loyaltyRedeemValue: z.number().int().min(0).optional(), costingPolicy: z.enum(['fifo', 'weighted_average']).optional(), allowNegativeStock: z.boolean().optional(),
         mpesaTimeoutSeconds: z.number().int().min(30).max(600).optional(), offlineAllowedActions: z.array(z.enum(['browse', 'create_order', 'cash_payment', 'card_payment', 'mpesa_payment', 'print'])).optional(),
-        alertEmails: z.array(z.email()).max(5).optional(), alertPhones: z.array(z.string().max(20)).max(5).optional(), dailySummary: z.boolean().optional(), lowStockAlerts: z.boolean().optional(),
+        alertEmails: z.array(z.email()).max(5).optional(), alertPhones: z.array(z.string().max(20)).max(5).optional(), dailySummary: z.boolean().optional(),
+        dailyReportPdfEnabled: z.boolean().optional(), dailyReportPdfEmail: z.union([z.email(), z.literal('')]).optional(), dailyReportPdfTime: z.union([z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/), z.literal('')]).optional(), lowStockAlerts: z.boolean().optional(),
         barEnabled: z.boolean().optional(),
         accommodationEnabled: z.boolean().optional(),
       }).optional(),
@@ -42,7 +43,11 @@ m.route(
     if (body.contactPhone) t.contactPhone = body.contactPhone;
     if (body.kraPin !== undefined) t.kraPin = body.kraPin;
     if (body.branding) t.set('branding', { ...(before.branding ?? {}), ...body.branding });
-    if (body.settings) t.set('settings', { ...(before.settings ?? {}), ...body.settings });
+    if (body.settings) {
+      const settings = { ...(before.settings ?? {}), ...body.settings };
+      if (settings.dailyReportPdfEnabled && (!settings.dailyReportPdfEmail || !settings.dailyReportPdfTime)) throw badRequest('Set a valid report email and send time before enabling daily PDF reports');
+      t.set('settings', settings);
+    }
     await t.save();
     await audit(ctx, { action: 'settings.business_updated', entity: 'Business', entityId: t._id, before: { name: before.name, settings: before.settings, branding: before.branding }, after: { name: t.name, settings: t.settings, branding: t.branding } }, req);
     return t;

@@ -3,7 +3,7 @@ import { schemaOpts, tenantRef } from './common';
 
 export const NOTIFICATION_EVENTS = [
   'payment_confirmation', 'mpesa_receipt', 'order_confirmation', 'order_ready', 'delivery_update', 'reservation_confirmation',
-  'reservation_reminder', 'reservation_cancellation', 'loyalty_points', 'promotion', 'manager_sales_summary', 'low_stock_alert',
+  'reservation_reminder', 'reservation_cancellation', 'loyalty_points', 'promotion', 'manager_sales_summary', 'daily_report_pdf', 'low_stock_alert',
   'staff_attendance', 'subscription_expiry', 'integration_failure', 'receipt', 'invoice', 'purchase_order', 'supplier_payment',
   'password_reset', 'login_alert', 'report_export', 'test',
 ] as const;
