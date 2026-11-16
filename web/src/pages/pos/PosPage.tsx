@@ -72,7 +72,7 @@ interface TablesResp { tables: Array<{ _id: string; number: string; status: stri
  * service modes and open orders. Orders remember which POS took them, for the open-order lists and sales reports.
  */
 export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) {
-  const { branch, session, can } = useAuth();
+  const { branch, session, can, logout, terminalToken } = useAuth();
   const { toast, handleError, withApproval, confirm , prompt } = useFeedback();
   const qc = useQueryClient();
   const online = useOnline();
@@ -157,6 +157,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
   const [pickRiderFor, setPickRiderFor] = useState<null | 'send' | 'pay'>(null);
   const [offlineReceipt, setOfflineReceipt] = useState<Order | null>(null);
   const [offlineOrderSaved, setOfflineOrderSaved] = useState<LocalOfflineOrder | null>(null);
+  const ordersToLockAfterBill = useRef(new Set<string>());
   const [showDeviceOrders, setShowDeviceOrders] = useState(false);
   // Phones: the order panel is a full-screen sheet opened from a floating button.
   const [showCart, setShowCart] = useState(false);
@@ -354,6 +355,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
         const o = await createFromDraft(true, table, delivery);
         if (o) {
           sent = `Order ${o.number} sent${o.delivery?.riderName ? ` · rider ${o.delivery.riderName}` : ''}`;
+          if (terminalToken) ordersToLockAfterBill.current.add(o._id);
           if (session?.user.role?.key === 'waiter') await printOrderBill(o._id).catch(handleError);
         }
       } else {
@@ -361,6 +363,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
         qc.setQueryData(['order', order._id], (old: { order: Order } | undefined) => ({ ...(old ?? {}), order: r.order }));
         if (r.tickets.length) {
           sent = `${order.number} sent to kitchen/bar`;
+          if (terminalToken) ordersToLockAfterBill.current.add(order._id);
           if (session?.user.role?.key === 'waiter') await printOrderBill(order._id).catch(handleError);
         }
         else toast('Nothing new to send');
@@ -588,7 +591,16 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
   async function printBill() {
     if (!order) return;
     const r = await get<{ doc: ReceiptDoc }>(`/orders/${order._id}/receipt`).catch(handleError);
-    if (r) printReceipt(r.doc, 'Bill');
+    if (r) {
+      printReceipt(r.doc, 'Bill');
+      lockAfterOrderBill(order._id);
+    }
+  }
+
+  function lockAfterOrderBill(orderId: string) {
+    if (!terminalToken || !ordersToLockAfterBill.current.delete(orderId)) return;
+    toast('Bill printed. Locking terminal.', 'info');
+    window.setTimeout(() => { void logout(); }, 0);
   }
 
   /** Waiters print the open bill when they send an order; the server receipt document includes the admin header/footer. */
@@ -602,6 +614,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
     } else {
       printReceipt(r.doc, 'Bill');
     }
+    lockAfterOrderBill(orderId);
   }
 
   // Barcode scanners type the code and press Enter.
