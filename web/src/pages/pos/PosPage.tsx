@@ -457,7 +457,6 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
         ...(branding?.logoUrl ? [{ k: 'logo' as const, url: branding.logoUrl }] : []),
         { k: 'title', t: (session?.business?.name ?? 'Chili POS').toUpperCase() },
         ...(branch?.name ? [{ k: 'center' as const, t: branch.name, bold: true }] : []),
-        ...(branding?.receiptHeader ? [{ k: 'center' as const, t: branding.receiptHeader }] : []),
         { k: 'rule', heavy: true }, { k: 'banner', t: 'BILL · LOCAL OFFLINE ORDER' },
         { k: 'row', l: 'Order No.', r: saved.number, bold: true, big: true }, { k: 'row', l: 'Date', r: when }, { k: 'row', l: 'Service', r: service },
         ...(customer ? [{ k: 'row' as const, l: 'Customer', r: customer }] : []),
@@ -470,6 +469,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
         { k: 'row', l: 'ESTIMATED TOTAL', r: money(saved.total), bold: true, big: true },
         { k: 'rule' }, { k: 'center', t: 'Saved on this device only. Not sent to the server.', muted: true },
         ...(branding?.receiptFooter ? [{ k: 'center' as const, t: branding.receiptFooter }] : []),
+        ...(branding?.receiptHeader ? [{ k: 'space' as const }, { k: 'title' as const, t: branding.receiptHeader }] : []),
       ],
     };
     const tickets: ReceiptDoc[] = (['kitchen', 'bar'] as const)
@@ -540,6 +540,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
         { k: 'rule' },
         { k: 'center', t: 'Official receipt number issued once the sale syncs.', muted: true },
         { k: 'center', t: 'Powered by Chili POS', muted: true },
+        ...(session?.business?.branding?.receiptHeader ? [{ k: 'space' as const }, { k: 'title' as const, t: session.business.branding.receiptHeader }] : []),
       ],
     };
     // The kitchen/bar screens can't receive the order while offline, so print their tickets on this till.

@@ -300,7 +300,7 @@ function Business() {
       <div className="grid gap-3 md:grid-cols-3">
         <Field label="KRA PIN"><Input value={f.kraPin ?? ''} onChange={(e) => setF({ ...f, kraPin: e.target.value })} /></Field>
         <Field label="Contact email"><Input value={f.contactEmail ?? ''} onChange={(e) => setF({ ...f, contactEmail: e.target.value })} /></Field>
-        <Field label="Receipt header"><Input value={f.branding.receiptHeader ?? ''} onChange={(e) => setF({ ...f, branding: { ...f.branding, receiptHeader: e.target.value } })} /></Field>
+        <Field label="Receipt header" hint="Printed bold at the bottom center of receipts."><Input value={f.branding.receiptHeader ?? ''} onChange={(e) => setF({ ...f, branding: { ...f.branding, receiptHeader: e.target.value } })} /></Field>
         <Field label="Receipt footer"><Input value={f.branding.receiptFooter ?? ''} onChange={(e) => setF({ ...f, branding: { ...f.branding, receiptFooter: e.target.value } })} /></Field>
         <Field label="Brand colour"><Input type="color" value={f.branding.primaryColor ?? '#07963C'} onChange={(e) => setF({ ...f, branding: { ...f.branding, primaryColor: e.target.value } })} /></Field>
         <Field label="Discount approval threshold (%)"><Input inputMode="decimal" value={s.discountApprovalThresholdBps / 100} onChange={(e) => setF({ ...f, settings: { ...s, discountApprovalThresholdBps: Math.round(Number(e.target.value) * 100) } })} /></Field>

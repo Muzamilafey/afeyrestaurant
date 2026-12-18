@@ -68,7 +68,6 @@ export function receiptDoc(r: ReceiptData, copy: 'original' | 'duplicate' = 'ori
   if (r.branch.address) L.push({ k: 'center', t: r.branch.address, muted: true });
   if (r.branch.phone) L.push({ k: 'center', t: `Tel: ${r.branch.phone}`, muted: true });
   if (r.business.kraPin) L.push({ k: 'center', t: `KRA PIN: ${r.business.kraPin}`, muted: true });
-  if (r.business.header) L.push({ k: 'space' }, { k: 'center', t: r.business.header });
   L.push({ k: 'rule', heavy: true });
 
   if (copy === 'duplicate') L.push({ k: 'banner', t: 'DUPLICATE COPY' });
@@ -150,6 +149,7 @@ export function receiptDoc(r: ReceiptData, copy: 'original' | 'duplicate' = 'ori
   L.push({ k: 'center', t: r.business.footer || 'Thank you for dining with us!', bold: true });
   if (!isReceipt) L.push({ k: 'center', t: 'Please ask for your receipt after payment.', muted: true });
   L.push({ k: 'center', t: 'Powered by Chili POS', muted: true });
+  if (r.business.header) L.push({ k: 'space' }, { k: 'title', t: r.business.header });
   return { kind: isReceipt ? 'receipt' : 'bill', copy, lines: L };
 }
 
