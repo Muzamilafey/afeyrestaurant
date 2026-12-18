@@ -11,3 +11,8 @@ export async function nextNumber(tenantId: Types.ObjectId, prefix: string, scope
   const n = await nextSeq(tenantId, `${prefix}:${scope}`, session);
   return `${prefix}-${scope}-${String(n).padStart(pad, '0')}`;
 }
+
+/** Plain order numbers shared across the tenant: 1, 2, 3... */
+export async function nextOrderNumber(tenantId: Types.ObjectId, session?: ClientSession) {
+  return String(await nextSeq(tenantId, 'order:number', session));
+}

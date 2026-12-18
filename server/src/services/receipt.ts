@@ -29,7 +29,7 @@ export interface ReceiptData {
   branch: { name?: string | null; address?: string | null; phone?: string | null };
   order: { number?: string | null; receiptNumber?: string | null; type?: string | null; table?: string | null; waiter?: string | null; cashier?: string | null; customer?: string | null; guests?: number | null; createdAt?: Date | null; paidAt?: Date | null; status?: string | null; offline?: boolean };
   lines: Array<{ name: string; qty: number; unitPrice: number; total: number; modifiers: string[]; complimentary: boolean }>;
-  totals?: { subtotal?: number | null; discount?: number | null; serviceCharge?: number | null; deliveryFee?: number | null; total?: number | null; paid?: number | null; balance?: number | null } | null;
+  totals?: { subtotal?: number | null; discount?: number | null; serviceCharge?: number | null; deliveryFee?: number | null; takeawayFee?: number | null; total?: number | null; paid?: number | null; balance?: number | null } | null;
   taxes?: Array<{ code?: string | null; name?: string | null; rateBps?: number | null; inclusive?: boolean | null; amount?: number | null }> | null;
   payments: Array<{ method: string; amount: number; tendered?: number | null; change?: number | null; reference?: string | null; phone?: string | null; pending?: boolean; payerName?: string | null; tip?: number | null }>;
   /** KRA eTIMS signature (null when eTIMS is off). */
@@ -41,6 +41,12 @@ const kraDate = (s?: string | null) => (s && /^\d{14}$/.test(s) ? `${s.slice(6, 
 
 /** 123456 cents → "1,234.56" */
 export const amount = (cents: number | null | undefined) => ((cents ?? 0) / 100).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const visibleOrderNumber = (value?: string | null) => {
+  if (!value) return '';
+  if (/^\d+$/.test(value)) return String(Number(value));
+  const match = value.match(/^.+-.+-(\d+)$/);
+  return match ? String(Number(match[1])) : value;
+};
 const METHOD: Record<string, string> = { cash: 'Cash', mpesa: 'M-Pesa', card: 'Card', qr: 'QR', account: 'On account', voucher: 'Voucher' };
 const TYPE: Record<string, string> = { dine_in: 'Dine in', takeaway: 'Takeaway', delivery: 'Delivery', bar_counter: 'Bar', room_service: 'Room service', online: 'Online' };
 /** 0712345678 → 0712***678 */
@@ -71,8 +77,8 @@ export function receiptDoc(r: ReceiptData, copy: 'original' | 'duplicate' = 'ori
   L.push({ k: 'space' });
 
   // ── Order details
+  L.push({ k: 'row', l: 'Order No.', r: visibleOrderNumber(r.order.number), bold: true, big: true });
   if (isReceipt && r.order.receiptNumber) L.push({ k: 'row', l: 'Receipt No.', r: r.order.receiptNumber });
-  L.push({ k: 'row', l: 'Order', r: r.order.number ?? '' });
   L.push({ k: 'row', l: 'Date', r: `${date}  ${time}` });
   const service = [TYPE[r.order.type ?? ''] ?? '', r.order.table ? `Table ${r.order.table}` : ''].filter(Boolean).join(' - ');
   if (service) L.push({ k: 'row', l: 'Service', r: service });
@@ -94,6 +100,7 @@ export function receiptDoc(r: ReceiptData, copy: 'original' | 'duplicate' = 'ori
   if (t.discount) L.push({ k: 'row', l: 'Discount', r: `-${amount(t.discount)}` });
   if (t.serviceCharge) L.push({ k: 'row', l: 'Service charge', r: amount(t.serviceCharge) });
   if (t.deliveryFee) L.push({ k: 'row', l: 'Delivery fee', r: amount(t.deliveryFee) });
+  if (t.takeawayFee) L.push({ k: 'row', l: 'Takeaway fee', r: amount(t.takeawayFee) });
   for (const x of r.taxes ?? []) if (!x.inclusive && x.amount) L.push({ k: 'row', l: `${x.code ?? x.name ?? 'Tax'} ${((x.rateBps ?? 0) / 100).toFixed(0)}%`, r: amount(x.amount) });
   L.push({ k: 'rule', heavy: true });
   L.push({ k: 'row', l: isReceipt ? 'TOTAL' : 'AMOUNT DUE', r: `KSh ${amount(isReceipt ? t.total : (t.total ?? 0) - (t.paid ?? 0))}`, bold: true, big: true });

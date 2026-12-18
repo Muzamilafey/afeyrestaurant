@@ -50,6 +50,7 @@ export interface LocalOfflineOrder {
   items: Array<{ lineId: string; productId: string; name: string; qty: number; unitPrice: number; variant?: string; modifiers: string[]; notes?: string; station: string }>;
   subtotal: number;
   serviceCharge: number;
+  takeawayFee?: number;
   total: number;
   paymentStatus?: 'unpaid' | 'paid';
   paymentMethod?: 'cash' | 'card' | 'mpesa' | 'split';

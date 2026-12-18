@@ -6,7 +6,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { useFeedback } from '@/components/feedback';
 import { Button, Input, Modal, Pill, Select, Skeleton, StatusPill, cx, Empty, Field } from '@/components/ui';
 import { ApiError, get, post, patch } from '@/lib/api';
-import { money, uuid, toCents } from '@/lib/format';
+import { money, uuid, toCents, TAKEAWAY_FEE_CENTS, orderNumber } from '@/lib/format';
 import { cacheCatalog, cachedCatalog, cacheTables, cachedTables, localOrders as getLocalOrders, queueOfflineOrder, saveLocalOrder, terminalId, type LocalOfflineOrder } from '@/lib/offline';
 import { printReceipt, type ReceiptDoc } from '@/lib/printing';
 import { pickReceiptPrinter } from '@/lib/till';
@@ -430,13 +430,14 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
     const serviceCharge = mode === 'dine_in' && (branch?.settings?.serviceChargeModes as string[] | undefined ?? ['dine_in']).includes('dine_in')
       ? Math.round((subtotal * svcBps) / 10000)
       : 0;
+    const takeawayFee = mode === 'takeaway' ? TAKEAWAY_FEE_CENTS : 0;
     const saved: LocalOfflineOrder = {
       id, branchId, number: `LOCAL-${id.slice(0, 6).toUpperCase()}`, createdAt, outlet, type,
       tableId: mode === 'dine_in' ? table || undefined : undefined,
       tableNumber: mode === 'dine_in' ? tableNumber : undefined,
       customerName: customer || undefined, customerPhone: phone || undefined, createdBy: session?.user.name,
       deliveryAddress: mode === 'delivery' ? address || undefined : undefined,
-      items, subtotal, serviceCharge, total: subtotal + serviceCharge, paymentStatus: 'unpaid',
+      items, subtotal, serviceCharge, takeawayFee, total: subtotal + serviceCharge + takeawayFee, paymentStatus: 'unpaid',
     };
     await saveLocalOrder(saved);
     setOfflineOrderSaved(saved);
@@ -458,13 +459,14 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
         ...(branch?.name ? [{ k: 'center' as const, t: branch.name, bold: true }] : []),
         ...(branding?.receiptHeader ? [{ k: 'center' as const, t: branding.receiptHeader }] : []),
         { k: 'rule', heavy: true }, { k: 'banner', t: 'BILL · LOCAL OFFLINE ORDER' },
-        { k: 'row', l: 'Order', r: saved.number }, { k: 'row', l: 'Date', r: when }, { k: 'row', l: 'Service', r: service },
+        { k: 'row', l: 'Order No.', r: saved.number, bold: true, big: true }, { k: 'row', l: 'Date', r: when }, { k: 'row', l: 'Service', r: service },
         ...(customer ? [{ k: 'row' as const, l: 'Customer', r: customer }] : []),
         ...(address ? [{ k: 'row' as const, l: 'Address', r: address }] : []),
         { k: 'rule' },
         ...items.map((item) => ({ k: 'item' as const, qty: item.qty, name: item.name, total: money(item.unitPrice * item.qty), each: item.qty > 1 ? money(item.unitPrice) : undefined, mods: [...item.modifiers, ...(item.variant ? [item.variant] : []), ...(item.notes ? [`Note: ${item.notes}`] : [])] })),
         { k: 'rule', heavy: true }, { k: 'row', l: 'Subtotal', r: money(subtotal) },
         ...(serviceCharge ? [{ k: 'row' as const, l: 'Service charge (estimated)', r: money(serviceCharge) }] : []),
+        ...(takeawayFee ? [{ k: 'row' as const, l: 'Takeaway fee', r: money(takeawayFee) }] : []),
         { k: 'row', l: 'ESTIMATED TOTAL', r: money(saved.total), bold: true, big: true },
         { k: 'rule' }, { k: 'center', t: 'Saved on this device only. Not sent to the server.', muted: true },
         ...(branding?.receiptFooter ? [{ k: 'center' as const, t: branding.receiptFooter }] : []),
@@ -476,7 +478,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
       .map((group) => ({
         kind: 'bill', copy: 'original', lines: [
           { k: 'title', t: group.station.toUpperCase() }, { k: 'banner', t: 'LOCAL OFFLINE ORDER' },
-          { k: 'row', l: 'Order', r: saved.number }, { k: 'row', l: 'Service', r: service }, { k: 'row', l: 'Time', r: when },
+          { k: 'row', l: 'Order No.', r: saved.number, bold: true, big: true }, { k: 'row', l: 'Service', r: service }, { k: 'row', l: 'Time', r: when },
           ...(customer ? [{ k: 'row' as const, l: 'Customer', r: customer }] : []), { k: 'rule', heavy: true },
           ...group.stationItems.map((item) => ({ k: 'item' as const, qty: item.qty, name: item.name, total: '', mods: [...item.modifiers, ...(item.variant ? [item.variant] : []), ...(item.notes ? [`NOTE: ${item.notes}`] : [])] })),
           { k: 'rule' },
@@ -496,10 +498,11 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
   }
   async function recordOfflineSale(p: OfflinePayment) {
     setOfflinePay(false);
-    const total = draft.reduce((s, d) => s + d.unitPrice * d.qty, 0);
     const clientId = uuid();
     const createdAt = new Date().toISOString();
     const type = mode === 'bar_counter' ? 'bar_counter' : mode === 'dine_in' && tableId ? 'dine_in' : 'takeaway';
+    const takeawayFee = type === 'takeaway' ? TAKEAWAY_FEE_CENTS : 0;
+    const total = draft.reduce((s, d) => s + d.unitPrice * d.qty, 0) + takeawayFee;
     const tableNo = tables.find((t) => t._id === tableId)?.number;
     await queueOfflineOrder(branchId, {
       clientId, terminalId: terminalId(), createdAt, type, outlet, tableId: mode === 'dine_in' ? tableId || undefined : undefined, customerName: customerName || undefined,
@@ -525,11 +528,12 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
         ...(branch?.name ? [{ k: 'center' as const, t: branch.name, bold: true }] : []),
         { k: 'rule', heavy: true },
         { k: 'banner', t: 'OFFLINE SALE - PENDING SYNC' },
-        { k: 'row', l: 'Reference', r: ref },
+        { k: 'row', l: 'Order No.', r: ref, bold: true, big: true },
         { k: 'row', l: 'Date', r: when },
         { k: 'row', l: 'Service', r: service },
         { k: 'rule' },
         ...draft.map((d) => ({ k: 'item' as const, qty: d.qty, name: d.name, total: amt(d.unitPrice * d.qty), each: d.qty > 1 ? amt(d.unitPrice) : undefined, mods: d.modifiers.map((m) => m.name) })),
+        ...(takeawayFee ? [{ k: 'row' as const, l: 'Takeaway fee', r: amt(takeawayFee) }] : []),
         { k: 'rule', heavy: true },
         { k: 'row', l: 'TOTAL', r: `KSh ${amt(total)}`, bold: true, big: true },
         ...payRows,
@@ -636,6 +640,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
 
   const lines = order ? order.items.filter((i) => !i.voided) : draft;
   const draftTotal = draft.reduce((s, d) => s + d.unitPrice * d.qty, 0);
+  const estTakeaway = mode === 'takeaway' ? TAKEAWAY_FEE_CENTS : 0;
   const svcBps = (branch?.settings?.serviceChargeBps as number) ?? 0;
   // Customer-facing display: show the order being rung up (the payment window takes over while paying).
   useEffect(() => {
@@ -644,11 +649,12 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
     const lines = order
       ? live.filter((i) => !i.parentLineId).map((i) => ({ name: i.name, qty: i.qty, total: i.lineTotal, parts: live.filter((x) => x.parentLineId === i.lineId).map((x) => x.name) }))
       : draft.map((d) => ({ name: d.name, qty: d.qty, total: d.unitPrice * d.qty }));
-    const total = order ? order.totals.total : draft.reduce((s, d) => s + d.unitPrice * d.qty, 0);
+    const total = order ? order.totals.total : draftTotal + estTakeaway;
     const paid = order?.totals.paid ?? 0;
-    publishDisplay({ stage: lines.length ? 'order' : 'idle', orderNumber: order?.number, lines, subtotal: order?.totals.subtotal ?? total, total, paid, balance: total - paid });
-  }, [order, draft, paying]);
+    publishDisplay({ stage: lines.length ? 'order' : 'idle', orderNumber: orderNumber(order?.number), lines, subtotal: order?.totals.subtotal ?? draftTotal, total, paid, balance: total - paid });
+  }, [order, draft, paying, mode, estTakeaway]);
   const estService = mode === 'dine_in' && (branch?.settings?.serviceChargeModes as string[] | undefined ?? ['dine_in']).includes('dine_in') ? Math.round((draftTotal * svcBps) / 10000) : 0;
+  const offlineTakeawayFee = mode === 'bar_counter' || (mode === 'dine_in' && tableId) ? 0 : TAKEAWAY_FEE_CENTS;
   const hasNew = order ? order.items.some((i) => i.status === 'new' && !i.voided) : draft.length > 0;
   const tableData = tablesQ.data ?? offlineTables?.data;
   const tables = tableData?.tables ?? [];
@@ -743,7 +749,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold uppercase text-ink-soft">{order ? 'Order' : 'New order'}</p>
-                <p className="text-lg font-bold">{order ? order.number : 'Draft'}</p>
+                <p className="text-lg font-bold">{order ? orderNumber(order.number) : 'Draft'}</p>
               </div>
               <div className="flex items-center gap-2">
                 {order && <StatusPill status={order.status} />}
@@ -860,6 +866,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
                   {order.totals.discount > 0 && <Row label={`Discount${order.discount?.reason ? ` (${order.discount.reason})` : ''}`} value={`− ${money(order.totals.discount)}`} />}
                   {order.totals.serviceCharge > 0 && <Row label="Service charge" value={money(order.totals.serviceCharge)} />}
                   {order.totals.deliveryFee > 0 && <Row label="Delivery fee" value={money(order.totals.deliveryFee)} />}
+                  {(order.totals.takeawayFee ?? 0) > 0 && <Row label="Takeaway fee" value={money(order.totals.takeawayFee)} />}
                   {(order.taxBreakdown ?? []).map((t) => <Row key={t.code} label={`${t.code} ${t.rateBps / 100}%${t.inclusive ? ' (incl.)' : ''}`} value={money(t.amount)} muted />)}
                   {order.totals.paid > 0 && <Row label="Paid" value={money(order.totals.paid)} />}
                   <div className="flex items-center justify-between pt-1 text-base font-bold"><dt>{order.totals.paid > 0 ? 'Balance' : 'Total'}</dt><dd>{money(order.totals.total - order.totals.paid)}</dd></div>
@@ -868,7 +875,8 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
                 <>
                   <Row label="Subtotal" value={money(draftTotal)} />
                   {estService > 0 && <Row label="Service charge (est.)" value={money(estService)} />}
-                  <div className="flex items-center justify-between pt-1 text-base font-bold"><dt>Total (est.)</dt><dd>{money(draftTotal + estService)}</dd></div>
+                  {estTakeaway > 0 && <Row label="Takeaway fee" value={money(estTakeaway)} />}
+                  <div className="flex items-center justify-between pt-1 text-base font-bold"><dt>Total (est.)</dt><dd>{money(draftTotal + estService + estTakeaway)}</dd></div>
                   <p className="text-[11px] text-ink-soft">Taxes and final total are calculated by the server when the order is placed.</p>
                 </>
               )}
@@ -904,7 +912,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
       {!showCart && (lines.length > 0 || order) && (
         <button className="fixed bottom-20 left-4 right-4 z-20 flex items-center justify-between rounded-2xl bg-brand px-5 py-4 font-semibold text-white shadow-lift md:hidden" onClick={() => setShowCart(true)}>
           <span>View order · {lines.reduce((s2, l) => s2 + l.qty, 0)} items</span>
-          <span>{money(order ? order.totals.total - order.totals.paid : draftTotal + estService)}</span>
+          <span>{money(order ? order.totals.total - order.totals.paid : draftTotal + estService + estTakeaway)}</span>
         </button>
       )}
       {/* Keep the POS workspace clear; open orders are available from this button. */}
@@ -962,7 +970,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
           }}
         />
       )}
-      {offlinePay && <OfflinePayDialog total={draft.reduce((a, d) => a + d.unitPrice * d.qty, 0)} allowed={offlineAllowed} hasTickets={draft.some((d) => d.station === 'kitchen' || d.station === 'bar')} onClose={() => setOfflinePay(false)} onConfirm={(p) => void recordOfflineSale(p)} />}
+      {offlinePay && <OfflinePayDialog total={draftTotal + offlineTakeawayFee} allowed={offlineAllowed} hasTickets={draft.some((d) => d.station === 'kitchen' || d.station === 'bar')} onClose={() => setOfflinePay(false)} onConfirm={(p) => void recordOfflineSale(p)} />}
       {dialog === 'transfer' && order && <TablePicker title="Transfer to table" tables={tables.filter((t) => t._id !== order.tableId)} onClose={() => setDialog(null)} onPick={(id) => action('transfer', () => post(`/orders/${order._id}/transfer`, { tableId: id }), 'Order transferred').then(() => setDialog(null))} />}
       {dialog === 'merge' && order && <OrderPicker title="Merge another order into this one" orders={activeChips.filter((c) => c.id !== order._id)} onClose={() => setDialog(null)} onPick={(id) => action('merge', () => post(`/orders/${order._id}/merge`, { sourceOrderId: id }), 'Orders merged').then(() => setDialog(null))} />}
       {dialog === 'held' && <HeldOrders onClose={() => setDialog(null)} onPick={(id) => { setOrder(id); setDialog(null); }} />}

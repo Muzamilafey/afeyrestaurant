@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trash2, Pencil, Search, Plus, CloudOff, ChevronDown, ChevronRight, Banknote, ClipboardList, Wallet } from 'lucide-react';
 import { get, post } from '@/lib/api';
-import { dateTime, money, time, toCents, uuid } from '@/lib/format';
+import { dateTime, money, orderNumber, toCents, uuid } from '@/lib/format';
 import { Button, Empty, Field, Input, Modal, PageHeader, Pill, Select, Skeleton, StatusPill, Stat, cx } from '@/components/ui';
 import { useFeedback } from '@/components/feedback';
 import { useAuth } from '@/auth/AuthContext';
@@ -85,11 +85,11 @@ export default function OrdersBoard({ initialView = 'current' }: { initialView?:
     return { from: start, to: endToday };
   }, [datePreset, dateFrom, dateTo, salesTodayKey]);
   useEffect(() => setSalesPage(1), [datePreset, dateFrom, dateTo, q, salesTodayKey]);
-  const query = view === 'current' ? { status: 'open' }
-    : view === 'held' ? { status: 'held' }
-      : view === 'paid' ? { status: 'paid', from: new Date(new Date().setHours(0, 0, 0, 0)).toISOString() }
-        : view === 'sales' ? {}
-          : {};
+  const rangeQuery = { from: salesRange.from.toISOString(), to: salesRange.to.toISOString() };
+  const query = view === 'current' ? { status: 'open', ...rangeQuery }
+    : view === 'held' ? { status: 'held', ...rangeQuery }
+      : view === 'paid' ? { status: 'paid', ...rangeQuery }
+        : {};
   const ordersQuery = useQuery<Order[]>({ queryKey: ['orders', 'board', view, query], queryFn: () => get('/orders', query), enabled: view !== 'device' && view !== 'sales', refetchInterval: 20_000 });
   const salesQuery = useQuery<SalesPageResponse>({
     queryKey: ['orders', 'sales', branch?.id, salesRange.from.toISOString(), salesRange.to.toISOString(), salesPage, q],
@@ -99,15 +99,14 @@ export default function OrdersBoard({ initialView = 'current' }: { initialView?:
   const data = ordersQuery.data;
   const isLoading = view === 'sales' ? salesQuery.isLoading : ordersQuery.isLoading;
   const orders = useMemo(() => view === 'sales' ? salesQuery.data?.orders ?? [] : (data ?? []).filter((o) => !q || `${o.number} ${o.tableNumber ?? ''} ${o.customerName ?? ''} ${o.waiterName ?? ''}`.toLowerCase().includes(q.toLowerCase())), [view, salesQuery.data?.orders, data, q]);
-  const todayKey = salesTodayKey;
   const visibleDeviceOrders = useMemo(() => deviceOrders.filter((o) => {
     const paid = o.paymentStatus === 'paid';
     if (view === 'current' && paid) return false;
     if (view === 'held') return false;
-    if (view === 'paid' && (!paid || !o.paidAt || dateInputValue(new Date(o.paidAt)) !== todayKey)) return false;
-    if (view === 'sales' && (new Date(o.createdAt).getTime() < salesRange.from.getTime() || new Date(o.createdAt).getTime() > salesRange.to.getTime())) return false;
+    if (view === 'paid' && !paid) return false;
+    if (new Date(o.createdAt).getTime() < salesRange.from.getTime() || new Date(o.createdAt).getTime() > salesRange.to.getTime()) return false;
     return !q || `${o.number} ${o.tableNumber ?? ''} ${o.customerName ?? ''} ${o.paidBy ?? ''}`.toLowerCase().includes(q.toLowerCase());
-  }), [deviceOrders, view, q, todayKey, salesRange]);
+  }), [deviceOrders, view, q, salesRange]);
   const salesRows = useMemo<SalesRow[]>(() => {
     const serverRows = (salesQuery.data?.orders ?? []).map((o): SalesRow => ({
       id: o._id,
@@ -220,20 +219,15 @@ export default function OrdersBoard({ initialView = 'current' }: { initialView?:
 
   return (
     <div>
-      <PageHeader title={view === 'sales' ? 'Sales' : 'Orders'} subtitle={view === 'sales' ? `${salesTotal} orders in the selected dates` : `${orders.length + visibleDeviceOrders.length} ${view === 'paid' ? 'paid today' : view === 'held' ? 'held' : view === 'device' ? 'on-device' : 'open'}`} actions={
+      <PageHeader title={view === 'sales' ? 'Sales' : 'Orders'} subtitle={view === 'sales' ? `${salesTotal} orders in the selected dates` : `${orders.length + visibleDeviceOrders.length} ${view === 'paid' ? 'paid' : view === 'held' ? 'held' : view === 'device' ? 'on-device' : 'open'}`} actions={
         <>
           <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" /><Input className="w-52 pl-9" placeholder="Search orders" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           <Select value={view} onChange={(e) => changeView(e.target.value as OrdersView)} className="w-40"><option value="current">Current</option><option value="held">Held</option><option value="paid">Paid today</option><option value="sales">Sales</option><option value="device">Device orders</option></Select>
           {can('orders.create') && <Button icon={<Plus className="h-4 w-4" />} onClick={() => nav('/pos')}>New order</Button>}
         </>
       } />
+      <DateRangeTabs preset={datePreset} today={salesTodayKey} dateFrom={dateFrom} dateTo={dateTo} onPresetChange={setDatePreset} onDateFromChange={setDateFrom} onDateToChange={setDateTo} />
       {view === 'sales' && <>
-        <div role="tablist" aria-label="Sales date range" className="mb-3 flex flex-wrap gap-2">
-          {([{ id: 'today', label: 'Today' }, { id: 'yesterday', label: 'Yesterday' }, { id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }, { id: 'custom', label: 'Date filter' }] as const).map((tab) => (
-            <button key={tab.id} role="tab" aria-selected={datePreset === tab.id} onClick={() => setDatePreset(tab.id)} className={cx('rounded-xl border px-4 py-2 text-sm font-semibold', datePreset === tab.id ? 'border-brand bg-brand-pale text-brand-dark' : 'border-line bg-card text-ink-soft hover:text-ink')}>{tab.label}</button>
-          ))}
-          {datePreset === 'custom' && <div className="flex flex-wrap items-center gap-2"><Input aria-label="From date" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /><span className="text-sm text-ink-soft">to</span><Input aria-label="To date" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} /></div>}
-        </div>
         <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
           <Stat label="Orders" value={salesQuery.isLoading ? '—' : salesSummary.orders} icon={<ClipboardList className="h-5 w-5" />} />
           <Stat label="Total value" value={salesQuery.isLoading ? '—' : money(salesSummary.totalValue)} icon={<Banknote className="h-5 w-5" />} tone="green" />
@@ -258,9 +252,9 @@ export default function OrdersBoard({ initialView = 'current' }: { initialView?:
                 <header className="flex items-start justify-between gap-2">
                   <div>
                     <h3 className="text-lg font-bold">{o.tableNumber ? `Table ${o.tableNumber}` : o.type === 'delivery' ? 'Delivery' : o.type === 'bar_counter' ? 'Bar' : 'Takeaway'}</h3>
-                    <p className="text-xs text-ink-soft">{o.waiterName}{o.customerName ? ` · ${o.customerName}` : ''} · {time((o as Order & { createdAt?: string }).createdAt)}</p>
+                    <p className="text-xs text-ink-soft">{o.waiterName}{o.customerName ? ` · ${o.customerName}` : ''} · {dateTime((o as Order & { createdAt?: string }).createdAt)}</p>
                   </div>
-                  <div className="text-right"><p className="text-xs text-ink-soft">Order {o.number.split('-').pop()}</p>{view !== 'current' && <StatusPill status={o.status} />}</div>
+                  <div className="text-right"><p className="rounded-lg bg-brand-pale px-3 py-1.5 text-sm font-extrabold tabular-nums text-brand-dark">Order {orderNumber(o.number)}</p>{view !== 'current' && <StatusPill status={o.status} />}</div>
                 </header>
                 <table className="mt-3 w-full text-sm">
                   <thead><tr className="text-[11px] uppercase tracking-wide text-ink-soft"><th className="w-8 pb-1 text-left font-medium">Qt</th><th className="pb-1 text-left font-medium">Items</th><th className="pb-1 text-right font-medium">Price</th></tr></thead>
@@ -274,8 +268,9 @@ export default function OrdersBoard({ initialView = 'current' }: { initialView?:
                     ))}
                   </tbody>
                 </table>
+                {(o.totals.takeawayFee ?? 0) > 0 && <div className="mt-2 flex items-center justify-between text-xs text-ink-soft"><span>Takeaway fee</span><span>{money(o.totals.takeawayFee)}</span></div>}
                 <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
-                  <span className="text-xs text-ink-soft">{o.totals.paid > 0 ? 'Balance' : 'Subtotal'}</span>
+                  <span className="text-xs text-ink-soft">{o.totals.paid > 0 ? 'Balance due' : 'Order total'}</span>
                   <span className="text-base font-bold">{money(view === 'paid' ? o.totals.total : balance)}</span>
                 </div>
                 {view !== 'paid' && (
@@ -295,13 +290,15 @@ export default function OrdersBoard({ initialView = 'current' }: { initialView?:
                 <header className="flex items-start justify-between gap-2">
                   <div>
                     <h3 className="text-lg font-bold">{o.tableNumber ? `Table ${o.tableNumber}` : o.type === 'delivery' ? 'Delivery' : o.type === 'bar_counter' ? 'Bar' : 'Takeaway'}</h3>
-                    <p className="text-xs text-ink-soft">{o.number} · {new Date(o.createdAt).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' })}{o.createdBy ? ` · ${o.createdBy}` : ''}{o.customerName ? ` · ${o.customerName}` : ''}</p>
+                    <p className="text-sm font-extrabold tabular-nums text-brand-dark">Order {orderNumber(o.number)}</p>
+                    <p className="text-xs text-ink-soft">{dateTime(o.createdAt)}{o.createdBy ? ` · ${o.createdBy}` : ''}{o.customerName ? ` · ${o.customerName}` : ''}</p>
                   </div>
                   <StatusPill status={paid ? 'paid' : 'unpaid'} />
                 </header>
                 <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
                   {o.items.map((item) => <div key={item.lineId} className="flex justify-between gap-3"><span>{item.qty} × {item.name}{item.variant ? ` · ${item.variant}` : ''}{item.modifiers.length ? <span className="block text-xs text-ink-soft">{item.modifiers.join(', ')}</span> : null}</span><span className="shrink-0 tabular-nums">{money(item.qty * item.unitPrice)}</span></div>)}
                 </div>
+                {(o.takeawayFee ?? 0) > 0 && <div className="mt-2 flex items-center justify-between text-xs text-ink-soft"><span>Takeaway fee</span><span>{money(o.takeawayFee)}</span></div>}
                 <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
                   <span className="text-xs text-ink-soft">{paid ? `Paid${o.paymentMethod ? ` · ${o.paymentMethod === 'split' ? 'M-Pesa + Cash' : o.paymentMethod}` : ''}${o.paidBy ? ` by ${o.paidBy}` : ''}` : 'Unpaid'}</span>
                   <span className="font-bold">{money(o.total)} <span className="text-[10px] font-normal text-ink-soft">est.</span></span>
@@ -337,6 +334,24 @@ export default function OrdersBoard({ initialView = 'current' }: { initialView?:
   );
 }
 
+function DateRangeTabs({ preset, today, dateFrom, dateTo, onPresetChange, onDateFromChange, onDateToChange }: {
+  preset: DatePreset;
+  today: string;
+  dateFrom: string;
+  dateTo: string;
+  onPresetChange: (preset: DatePreset) => void;
+  onDateFromChange: (date: string) => void;
+  onDateToChange: (date: string) => void;
+}) {
+  const tabs = [{ id: 'today', label: 'Today' }, { id: 'yesterday', label: 'Yesterday' }, { id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }, { id: 'custom', label: 'Date filter' }] as const;
+  return (
+    <div role="tablist" aria-label="Order date range" className="mb-3 flex flex-wrap gap-2">
+      {tabs.map((tab) => <button key={tab.id} role="tab" aria-selected={preset === tab.id} onClick={() => onPresetChange(tab.id)} className={cx('rounded-xl border px-4 py-2 text-sm font-semibold', preset === tab.id ? 'border-brand bg-brand-pale text-brand-dark' : 'border-line bg-card text-ink-soft hover:text-ink')}>{tab.label}</button>)}
+      {preset === 'custom' && <div className="flex flex-wrap items-center gap-2"><Input aria-label="From date" type="date" max={dateTo || undefined} value={dateFrom || today} onChange={(e) => onDateFromChange(e.target.value)} /><span className="text-sm text-ink-soft">to</span><Input aria-label="To date" type="date" min={dateFrom || today} value={dateTo || dateFrom || today} onChange={(e) => onDateToChange(e.target.value)} /></div>}
+    </div>
+  );
+}
+
 function SalesOrdersList({ rows, isLoading, page, pages, total, onPageChange }: { rows: SalesRow[]; isLoading: boolean; page: number; pages: number; total: number; onPageChange: (page: number) => void }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   useEffect(() => setExpanded(null), [page]);
@@ -355,7 +370,7 @@ function SalesOrdersList({ rows, isLoading, page, pages, total, onPageChange }: 
               return (
                 <Fragment key={row.id}>
                   <tr className="cursor-pointer hover:bg-page/70" onClick={() => setExpanded(open ? null : row.id)}>
-                    <td className="px-4 py-3 font-semibold"><span className="inline-flex items-center gap-2">{open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}{row.number}{row.device && <Pill color="yellow">Device</Pill>}</span></td>
+                    <td className="px-4 py-3 font-extrabold tabular-nums"><span className="inline-flex items-center gap-2">{open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}{orderNumber(row.number)}{row.device && <Pill color="yellow">Device</Pill>}</span></td>
                     <td className="px-4 py-3 text-ink-soft">{dateTime(row.createdAt)}</td>
                     <td className="px-4 py-3">{row.location}</td>
                     <td className="px-4 py-3">{row.waiter}</td>

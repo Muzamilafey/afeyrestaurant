@@ -8,7 +8,7 @@ import { computeTotals, localParts, resolvePrice, inWindow } from './pricing';
 import { checkAvailability, getCurrentRecipeVersion, requirements } from './inventory';
 import { resolveApproval, type ApprovalInput } from './approval';
 import { audit } from './audit';
-import { nextNumber } from './counters';
+import { nextOrderNumber } from './counters';
 import { emitBranch, emitStation } from '../realtime/bus';
 import { bpsOf } from '../lib/money';
 import { normalizeKePhone } from '../lib/phone';
@@ -64,12 +64,14 @@ export async function recalc(order: OrderDoc, session?: ClientSession) {
   ]);
   const scModes = branch?.settings?.serviceChargeModes ?? ['dine_in'];
   const deliveryFee = order.type === 'delivery' ? order.totals?.deliveryFee ?? 0 : 0;
+  const takeawayFee = order.type === 'takeaway' ? 2_000 : 0;
   const t = computeTotals({
     items: order.items.map((i) => ({ qty: i.qty, unitPrice: i.unitPrice, discount: i.discount, voided: i.voided, complimentary: i.complimentary, serviceChargeApplies: i.serviceChargeApplies, taxRateIds: i.taxRateIds as Types.ObjectId[] })),
     orderDiscount: { type: (order.discount?.type ?? 'none') as 'percent' | 'amount' | 'none', value: order.discount?.value ?? 0 },
     serviceChargeBps: branch?.settings?.serviceChargeBps ?? 0,
     serviceChargeEligible: scModes.includes(order.type),
     deliveryFee,
+    takeawayFee,
     taxes: taxes.map((x) => ({ _id: x._id, code: x.code, rateBps: x.rateBps, inclusive: x.inclusive })),
   });
   order.items.forEach((it, i) => {
@@ -80,7 +82,7 @@ export async function recalc(order: OrderDoc, session?: ClientSession) {
   order.set('totals', {
     ...(order.totals ?? {}),
     subtotal: t.subtotal, discount: t.discount, serviceCharge: t.serviceCharge, taxInclusive: t.taxInclusive, taxExclusive: t.taxExclusive,
-    deliveryFee: t.deliveryFee, total: t.total, paid: order.totals?.paid ?? 0, refunded: order.totals?.refunded ?? 0,
+    deliveryFee: t.deliveryFee, takeawayFee: t.takeawayFee, total: t.total, paid: order.totals?.paid ?? 0, refunded: order.totals?.refunded ?? 0,
     balance: t.total - (order.totals?.paid ?? 0),
   });
   order.set('taxBreakdown', t.breakdown);
@@ -246,7 +248,7 @@ export async function createOrder(ctx: BranchContext, input: CreateOrderInput) {
   const rider = input.type === 'delivery' && input.delivery?.riderId ? await Rider.findOne({ tenantId: ctx.tenantId, branchId: ctx.branchId, _id: input.delivery.riderId, active: true }).lean() : null;
   if (input.delivery?.riderId && input.type === 'delivery' && !rider) throw badRequest('That delivery rider is not available');
   const lines = input.items?.length ? await buildLines(ctx, input.items, input) : [];
-  const number = await nextNumber(ctx.tenantId, branch.settings?.orderPrefix ?? 'ORD', branch.code);
+  const number = await nextOrderNumber(ctx.tenantId);
   const phone = input.customerPhone ? normalizeKePhone(input.customerPhone) ?? undefined : customer?.phone ?? undefined;
   const order = new Order({
     tenantId: ctx.tenantId,

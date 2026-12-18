@@ -4,7 +4,7 @@ import { Banknote, Smartphone, CheckCircle2, MessageCircle, Loader2, Printer, Me
 import { Button, Field, Input, Modal, Pill, Select, cx } from '@/components/ui';
 import { useFeedback } from '@/components/feedback';
 import { api, get, post } from '@/lib/api';
-import { money, toCents, uuid, fromCents } from '@/lib/format';
+import { money, toCents, uuid, fromCents, orderNumber } from '@/lib/format';
 import { printReceipt, type ReceiptDoc } from '@/lib/printing';
 import { ReceiptPaper } from '@/components/ReceiptPaper';
 import { pickReceiptPrinter } from '@/lib/till';
@@ -101,7 +101,7 @@ export function PaymentDialog({ order, onClose, onPaid }: { order: Order; onClos
     const o = paidOrder ?? order;
     const live = o.items.filter((i) => !i.voided);
     const lines = live.filter((i) => !i.parentLineId).map((i) => ({ name: i.name, qty: i.qty, total: i.lineTotal, parts: live.filter((x) => x.parentLineId === i.lineId).map((x) => x.name) }));
-    const base = { orderNumber: o.number, lines, subtotal: o.totals.subtotal, total: o.totals.total, paid: o.totals.paid, balance: o.totals.total - o.totals.paid };
+    const base = { orderNumber: orderNumber(o.number), lines, subtotal: o.totals.subtotal, total: o.totals.total, paid: o.totals.paid, balance: o.totals.total - o.totals.paid };
     if (paidOrder) publishDisplay({ ...base, stage: 'paid', tip: paidOrder.totals.tips || undefined, receiptNumber: paidOrder.receiptNumber });
     else if (method === 'mpesa' && attempt && ['pending', 'initiated'].includes(attempt.status)) publishDisplay({ ...base, stage: 'mpesa', tip: tipCents || undefined, message: `Enter your M-Pesa PIN on ${phone.replace(/^(\d{4})\d+(\d{3})$/, '$1 *** $2')} to pay ${money(Math.round((cents + tipCents) / 100) * 100)}` });
     else publishDisplay({ ...base, stage: 'pay', tip: tipCents || undefined, message: method === 'mpesa_manual' ? 'Pay to our Till / Paybill by M-Pesa' : method === 'cash' ? 'Paying by cash' : undefined });
@@ -117,7 +117,7 @@ export function PaymentDialog({ order, onClose, onPaid }: { order: Order; onClos
   const waiting = attempt && ['pending', 'initiated'].includes(attempt.status);
 
   return (
-    <Modal open onClose={onClose} title={`Payment · ${order.number}`} size="lg">
+    <Modal open onClose={onClose} title={`Payment · ${orderNumber(order.number)}`} size="lg">
       <div className="grid gap-5 md:grid-cols-[1fr_1.3fr]">
         <div className="space-y-3">
           <div className="rounded-2xl bg-brand-pale p-4">

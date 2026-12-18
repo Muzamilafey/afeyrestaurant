@@ -60,6 +60,7 @@ export interface TotalsInput {
   serviceChargeBps: number;
   serviceChargeEligible: boolean;
   deliveryFee: number;
+  takeawayFee?: number;
   taxes: TaxDef[];
 }
 
@@ -107,6 +108,6 @@ export function computeTotals(input: TotalsInput) {
   const taxInclusive = breakdown.filter((t) => t.inclusive).reduce((s, t) => s + t.amount, 0);
   const taxExclusive = breakdown.filter((t) => !t.inclusive).reduce((s, t) => s + t.amount, 0);
   const serviceCharge = input.serviceChargeEligible ? bpsOf(serviceBase, input.serviceChargeBps) : 0;
-  const total = subtotal - discount + serviceCharge + taxExclusive + input.deliveryFee;
-  return { lines: lineTaxes, subtotal, discount, serviceCharge, taxInclusive, taxExclusive, deliveryFee: input.deliveryFee, total, breakdown };
+  const total = subtotal - discount + serviceCharge + taxExclusive + input.deliveryFee + (input.takeawayFee ?? 0);
+  return { lines: lineTaxes, subtotal, discount, serviceCharge, taxInclusive, taxExclusive, deliveryFee: input.deliveryFee, takeawayFee: input.takeawayFee ?? 0, total, breakdown };
 }

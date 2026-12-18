@@ -87,6 +87,7 @@ const orderSchema = new Schema(
       taxInclusive: { ...money },
       taxExclusive: { ...money },
       deliveryFee: { ...money },
+      takeawayFee: { ...money },
       total: { ...money },
       paid: { ...money },
       refunded: { ...money },

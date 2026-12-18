@@ -101,6 +101,7 @@ export async function saleLines(h: Pick<EtimsHandle, 'settings'>, order: { tenan
   const fees = [
     { key: 'fee:service_charge', name: 'Service charge', cents: order.totals?.serviceCharge ?? 0 },
     { key: 'fee:delivery', name: 'Delivery fee', cents: order.totals?.deliveryFee ?? 0 },
+    { key: 'fee:takeaway', name: 'Takeaway fee', cents: order.totals?.takeawayFee ?? 0 },
   ].filter((f) => f.cents > 0);
   const base = live.map((i) => {
     const p = products.find((x) => String(x._id) === String(i.productId));

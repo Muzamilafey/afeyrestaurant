@@ -1,12 +1,12 @@
 import type { Types } from 'mongoose';
-import { Order, Payment, Branch, Table } from '../models';
+import { Order, Payment, Table } from '../models';
 import type { BranchContext } from '../http/context';
 import { buildLines, recalc, type ItemInput } from './orders';
 import { finalizePaidOrder, emitTicketsClosed } from './payments';
 import { findOpenDrawer } from './cash';
 import { confirmOfflineMpesa } from './offlineMpesa';
 import { withTransaction } from '../db/connect';
-import { nextNumber } from './counters';
+import { nextOrderNumber } from './counters';
 import { audit } from './audit';
 import { emitBranch } from '../realtime/bus';
 
@@ -43,10 +43,9 @@ export async function syncOfflineOrder(ctx: BranchContext, o: OfflineOrder): Pro
       l.unitPrice = offlinePrice;
       l.status = 'served'; // served at the counter while offline; not re-sent to the kitchen
     });
-    const branch = await Branch.findOne({ tenantId: ctx.tenantId, _id: ctx.branchId }).lean();
     const table = o.tableId ? await Table.findOne({ tenantId: ctx.tenantId, branchId: ctx.branchId, _id: o.tableId }).lean() : null;
     const result = await withTransaction(async (session) => {
-      const number = await nextNumber(ctx.tenantId, branch?.settings?.orderPrefix ?? 'ORD', branch?.code ?? 'BR', session);
+      const number = await nextOrderNumber(ctx.tenantId, session);
       const order = new Order({
         tenantId: ctx.tenantId, branchId: ctx.branchId, number, clientId: o.clientId, source: 'offline', type: o.type, outlet: o.outlet ?? (o.type === 'bar_counter' ? 'bar' : 'restaurant'), tableId: table?._id, tableNumber: table?.number,
         waiterId: ctx.userId, waiterName: ctx.userName, cashierId: ctx.userId, customerName: o.customerName, notes: o.notes, items: lines,
