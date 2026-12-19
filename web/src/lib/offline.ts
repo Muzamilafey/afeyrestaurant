@@ -27,6 +27,7 @@ export interface OfflineOrderPayload {
   type: 'dine_in' | 'takeaway' | 'bar_counter';
   outlet?: 'restaurant' | 'bar';
   tableId?: string;
+  takeawayContainers?: number;
   customerName?: string;
   notes?: string;
   items: Array<{ lineId: string; productId: string; qty: number; variant?: string; modifiers?: Array<{ groupId: string; optionId: string }>; notes?: string; unitPrice: number; name: string }>;
@@ -51,6 +52,7 @@ export interface LocalOfflineOrder {
   subtotal: number;
   serviceCharge: number;
   takeawayFee?: number;
+  takeawayContainers?: number;
   total: number;
   paymentStatus?: 'unpaid' | 'paid';
   paymentMethod?: 'cash' | 'card' | 'mpesa' | 'split';

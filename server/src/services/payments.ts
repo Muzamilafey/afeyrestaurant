@@ -649,7 +649,7 @@ export async function buildReceipt(tenantId: Types.ObjectId, orderId: Types.Obje
   return {
     business: { name: tenant?.name, kraPin: tenant?.kraPin, header: tenant?.branding?.receiptHeader, footer: tenant?.branding?.receiptFooter, logoUrl: tenant?.branding?.logoUrl, timezone: tenant?.settings?.timezone },
     branch: { name: branch?.name, address: branch?.address, phone: branch?.phone },
-    order: { number: order.number, receiptNumber: order.receiptNumber, type: order.type, table: order.tableNumber, waiter: order.waiterName, cashier: cashier?.name, customer: order.customerName, guests: order.guests, createdAt: (order as { createdAt?: Date }).createdAt, paidAt: order.paidAt, status: order.status, offline: order.source === 'offline' },
+    order: { number: order.number, receiptNumber: order.receiptNumber, type: order.type, table: order.tableNumber, takeawayContainers: order.takeawayContainers, waiter: order.waiterName, cashier: cashier?.name, customer: order.customerName, guests: order.guests, createdAt: (order as { createdAt?: Date }).createdAt, paidAt: order.paidAt, status: order.status, offline: order.source === 'offline' },
     lines,
     totals: order.totals,
     taxes: order.taxBreakdown,

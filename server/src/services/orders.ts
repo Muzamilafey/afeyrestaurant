@@ -64,7 +64,9 @@ export async function recalc(order: OrderDoc, session?: ClientSession) {
   ]);
   const scModes = branch?.settings?.serviceChargeModes ?? ['dine_in'];
   const deliveryFee = order.type === 'delivery' ? order.totals?.deliveryFee ?? 0 : 0;
-  const takeawayFee = order.type === 'takeaway' ? 2_000 : 0;
+  const takeawayFee = order.type === 'takeaway'
+    ? (branch?.settings?.takeawayContainerPrice ?? 2_000) * (order.takeawayContainers ?? 0)
+    : 0;
   const t = computeTotals({
     items: order.items.map((i) => ({ qty: i.qty, unitPrice: i.unitPrice, discount: i.discount, voided: i.voided, complimentary: i.complimentary, serviceChargeApplies: i.serviceChargeApplies, taxRateIds: i.taxRateIds as Types.ObjectId[] })),
     orderDiscount: { type: (order.discount?.type ?? 'none') as 'percent' | 'amount' | 'none', value: order.discount?.value ?? 0 },
@@ -208,6 +210,7 @@ export interface CreateOrderInput {
   source?: 'pos' | 'online' | 'qr';
   qrPending?: boolean;
   tableId?: string;
+  takeawayContainers?: number;
   guests?: number;
   customerId?: string;
   customerName?: string;
@@ -259,6 +262,7 @@ export async function createOrder(ctx: BranchContext, input: CreateOrderInput) {
     outlet: input.outlet ?? (input.type === 'bar_counter' ? 'bar' : 'restaurant'),
     tableId: table?._id,
     tableNumber: table?.number,
+    takeawayContainers: input.type === 'takeaway' ? input.takeawayContainers ?? 0 : 0,
     guests: input.guests ?? 1,
     waiterId: input.waiterId ?? ctx.userId,
     waiterName: input.waiterName ?? ctx.userName,

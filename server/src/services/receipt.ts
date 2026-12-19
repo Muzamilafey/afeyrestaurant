@@ -27,7 +27,7 @@ export interface ReceiptDoc {
 export interface ReceiptData {
   business: { name?: string | null; kraPin?: string | null; header?: string | null; footer?: string | null; logoUrl?: string | null; timezone?: string | null };
   branch: { name?: string | null; address?: string | null; phone?: string | null };
-  order: { number?: string | null; receiptNumber?: string | null; type?: string | null; table?: string | null; waiter?: string | null; cashier?: string | null; customer?: string | null; guests?: number | null; createdAt?: Date | null; paidAt?: Date | null; status?: string | null; offline?: boolean };
+  order: { number?: string | null; receiptNumber?: string | null; type?: string | null; table?: string | null; takeawayContainers?: number | null; waiter?: string | null; cashier?: string | null; customer?: string | null; guests?: number | null; createdAt?: Date | null; paidAt?: Date | null; status?: string | null; offline?: boolean };
   lines: Array<{ name: string; qty: number; unitPrice: number; total: number; modifiers: string[]; complimentary: boolean }>;
   totals?: { subtotal?: number | null; discount?: number | null; serviceCharge?: number | null; deliveryFee?: number | null; takeawayFee?: number | null; total?: number | null; paid?: number | null; balance?: number | null } | null;
   taxes?: Array<{ code?: string | null; name?: string | null; rateBps?: number | null; inclusive?: boolean | null; amount?: number | null }> | null;
@@ -99,7 +99,7 @@ export function receiptDoc(r: ReceiptData, copy: 'original' | 'duplicate' = 'ori
   if (t.discount) L.push({ k: 'row', l: 'Discount', r: `-${amount(t.discount)}` });
   if (t.serviceCharge) L.push({ k: 'row', l: 'Service charge', r: amount(t.serviceCharge) });
   if (t.deliveryFee) L.push({ k: 'row', l: 'Delivery fee', r: amount(t.deliveryFee) });
-  if (t.takeawayFee) L.push({ k: 'row', l: 'Takeaway fee', r: amount(t.takeawayFee) });
+  if (t.takeawayFee) L.push({ k: 'row', l: `Takeaway containers × ${r.order.takeawayContainers ?? 0}`, r: amount(t.takeawayFee) });
   for (const x of r.taxes ?? []) if (!x.inclusive && x.amount) L.push({ k: 'row', l: `${x.code ?? x.name ?? 'Tax'} ${((x.rateBps ?? 0) / 100).toFixed(0)}%`, r: amount(x.amount) });
   L.push({ k: 'rule', heavy: true });
   L.push({ k: 'row', l: isReceipt ? 'TOTAL' : 'AMOUNT DUE', r: `KSh ${amount(isReceipt ? t.total : (t.total ?? 0) - (t.paid ?? 0))}`, bold: true, big: true });

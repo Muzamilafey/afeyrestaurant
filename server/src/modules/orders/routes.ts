@@ -82,6 +82,7 @@ m.route(
     method: 'post', path: '', summary: 'Create an order (idempotent by clientId)', permission: P.ORDERS_CREATE,
     body: z.object({
       clientId: z.uuid().optional(), type: z.enum(ORDER_TYPES), outlet: z.enum(['restaurant', 'bar']).optional(), tableId: zId.optional(), guests: z.number().int().min(1).max(100).optional(),
+      takeawayContainers: z.number().int().min(0).max(100).optional(),
       customerId: zId.optional(), customerName: z.string().max(80).optional(), customerPhone: z.string().max(20).optional(), notes: z.string().max(500).optional(), priority: z.boolean().optional(),
       items: z.array(zItem).max(100).optional(), delivery: z.object({ address: z.string().min(3).max(300), landmark: z.string().max(200).optional(), contactPhone: z.string().max(20).optional(), zoneId: zId.optional(), riderId: zId.optional() }).optional(),
       approval: zApproval, overrideStockReason: z.string().max(200).optional(), sendToStations: z.boolean().optional(),
@@ -107,7 +108,7 @@ m.route({ method: 'post', path: '/:id/transfer', summary: 'Transfer to another t
 m.route({ method: 'post', path: '/:id/merge', summary: 'Merge another order into this one', permission: P.ORDERS_MERGE, body: z.object({ sourceOrderId: zId }) }, async ({ ctx, params, body }) => svc.mergeOrders(ctx, params.id, body.sourceOrderId));
 m.route({ method: 'post', path: '/:id/split', summary: 'Split selected items into a new bill', permission: P.ORDERS_UPDATE, body: z.object({ lines: z.array(z.object({ lineId: z.string(), qty: z.number().positive().optional() })).min(1), toTableId: zId.optional() }) }, async ({ ctx, params, body }) => svc.splitOrder(ctx, params.id, body.lines, body.toTableId));
 m.route({ method: 'post', path: '/:id/void', summary: 'Void an unpaid order', permission: P.ORDERS_UPDATE, body: z.object({ reason: z.string().min(3).max(200), approval: zApproval }) }, async ({ ctx, params, body }) => svc.voidOrder(ctx, params.id, body.reason, body.approval));
-m.route({ method: 'patch', path: '/:id', summary: 'Update order header (customer, guests, notes, priority)', permission: P.ORDERS_UPDATE, body: z.object({ customerId: zId.nullable().optional(), customerName: z.string().max(80).optional(), customerPhone: z.string().max(20).optional(), guests: z.number().int().min(1).max(100).optional(), notes: z.string().max(500).optional(), priority: z.boolean().optional() }) }, async ({ ctx, params, body }) => {
+m.route({ method: 'patch', path: '/:id', summary: 'Update order header (customer, guests, notes, priority and takeaway containers)', permission: P.ORDERS_UPDATE, body: z.object({ customerId: zId.nullable().optional(), customerName: z.string().max(80).optional(), customerPhone: z.string().max(20).optional(), guests: z.number().int().min(1).max(100).optional(), takeawayContainers: z.number().int().min(0).max(100).optional(), notes: z.string().max(500).optional(), priority: z.boolean().optional() }) }, async ({ ctx, params, body }) => {
   let customer = null;
   if (body.customerId) {
     customer = await Customer.findOne({ tenantId: ctx.tenantId, _id: body.customerId }).lean();
@@ -125,6 +126,11 @@ m.route({ method: 'patch', path: '/:id', summary: 'Update order header (customer
     if (body.guests) o.guests = body.guests;
     if (body.notes !== undefined) o.notes = body.notes;
     if (body.priority !== undefined) o.priority = body.priority;
+    if (body.takeawayContainers !== undefined) {
+      if (o.type !== 'takeaway') throw badRequest('Containers can only be added to takeaway orders');
+      o.takeawayContainers = body.takeawayContainers;
+      await svc.recalc(o);
+    }
   });
 });
 

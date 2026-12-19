@@ -17,6 +17,7 @@ export interface OfflineOrder {
   type: 'dine_in' | 'takeaway' | 'bar_counter';
   outlet?: 'restaurant' | 'bar';
   tableId?: string;
+  takeawayContainers?: number;
   customerName?: string;
   notes?: string;
   items: Array<ItemInput & { lineId: string; unitPrice: number }>;
@@ -47,7 +48,7 @@ export async function syncOfflineOrder(ctx: BranchContext, o: OfflineOrder): Pro
     const result = await withTransaction(async (session) => {
       const number = await nextOrderNumber(ctx.tenantId, session);
       const order = new Order({
-        tenantId: ctx.tenantId, branchId: ctx.branchId, number, clientId: o.clientId, source: 'offline', type: o.type, outlet: o.outlet ?? (o.type === 'bar_counter' ? 'bar' : 'restaurant'), tableId: table?._id, tableNumber: table?.number,
+        tenantId: ctx.tenantId, branchId: ctx.branchId, number, clientId: o.clientId, source: 'offline', type: o.type, outlet: o.outlet ?? (o.type === 'bar_counter' ? 'bar' : 'restaurant'), tableId: table?._id, tableNumber: table?.number, takeawayContainers: o.type === 'takeaway' ? o.takeawayContainers ?? 0 : 0,
         waiterId: ctx.userId, waiterName: ctx.userName, cashierId: ctx.userId, customerName: o.customerName, notes: o.notes, items: lines,
         offline: { createdAt: o.createdAt, terminalId: o.terminalId, syncedAt: new Date(), priceConflicts: conflicts },
       });

@@ -12,6 +12,7 @@ const branchSchema = new Schema(
     active: { type: Boolean, default: true },
     settings: {
       serviceChargeBps: { type: Number, default: 0 },
+      takeawayContainerPrice: { ...money, default: 2_000 },
       /** Guests order from a QR code on their table. requireAccept: staff accept before it reaches the kitchen. */
       qrOrdering: {
         enabled: { type: Boolean, default: false },

@@ -62,6 +62,7 @@ const orderSchema = new Schema(
     paymentStatus: { type: String, enum: ['unpaid', 'partial', 'paid', 'refunded', 'partially_refunded'], default: 'unpaid' },
     tableId: { type: Schema.Types.ObjectId, ref: 'Table' },
     tableNumber: String,
+    takeawayContainers: { type: Number, min: 0, max: 100, default: 0 },
     guests: { type: Number, default: 1 },
     waiterId: { type: Schema.Types.ObjectId, ref: 'User' },
     waiterName: String,

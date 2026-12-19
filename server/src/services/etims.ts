@@ -94,14 +94,14 @@ interface SaleLine { key: string; name: string; qty: number; prc: number; supply
  * lines as line discounts; service charge and delivery fee are their own (service) lines. The line amounts always
  * add up to the order total printed on the receipt.
  */
-export async function saleLines(h: Pick<EtimsHandle, 'settings'>, order: { tenantId: unknown; items: any[]; totals?: any }) {
+export async function saleLines(h: Pick<EtimsHandle, 'settings'>, order: { tenantId: unknown; items: any[]; totals?: any; takeawayContainers?: number }) {
   const s = h.settings;
   const live = order.items.filter((i) => !i.voided && !i.parentLineId && i.qty > 0);
   const products = await Product.find({ tenantId: order.tenantId, _id: { $in: live.map((i) => i.productId) } }, { etims: 1, name: 1 }).lean();
   const fees = [
     { key: 'fee:service_charge', name: 'Service charge', cents: order.totals?.serviceCharge ?? 0 },
     { key: 'fee:delivery', name: 'Delivery fee', cents: order.totals?.deliveryFee ?? 0 },
-    { key: 'fee:takeaway', name: 'Takeaway fee', cents: order.totals?.takeawayFee ?? 0 },
+    { key: 'fee:takeaway', name: `Takeaway containers × ${order.takeawayContainers ?? 0}`, cents: order.totals?.takeawayFee ?? 0 },
   ].filter((f) => f.cents > 0);
   const base = live.map((i) => {
     const p = products.find((x) => String(x._id) === String(i.productId));

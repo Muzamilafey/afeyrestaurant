@@ -58,7 +58,7 @@ m.route(
 const zBranch = z.object({
   name: z.string().min(2).max(80), code: z.string().regex(/^[A-Za-z0-9]{2,10}$/), address: z.string().max(200).optional(), phone: z.string().max(30).optional(), email: z.email().optional(), active: z.boolean().optional(),
   settings: z.object({
-    serviceChargeBps: z.number().int().min(0).max(3000).optional(), serviceChargeModes: z.array(z.string()).optional(), receiptPrefix: z.string().max(6).optional(), orderPrefix: z.string().max(6).optional(),
+    serviceChargeBps: z.number().int().min(0).max(3000).optional(), takeawayContainerPrice: z.number().int().min(0).max(1_000_000).optional(), serviceChargeModes: z.array(z.string()).optional(), receiptPrefix: z.string().max(6).optional(), orderPrefix: z.string().max(6).optional(),
     enabledModes: z.array(z.enum(['dine_in', 'takeaway', 'delivery', 'room_service', 'bar_counter', 'online'])).optional(), roomServiceEnabled: z.boolean().optional(), deliveryFee: z.number().int().min(0).optional(),
     openingTime: z.string().optional(), closingTime: z.string().optional(), kitchenDelayMinutes: z.number().int().min(1).max(240).optional(), cashDrawerMode: z.enum(['per_user', 'shared']).optional(), qrOrdering: z.object({ enabled: z.boolean(), requireAccept: z.boolean(), payByMpesa: z.boolean() }).partial().optional(),
     happyHours: z.array(z.object({ days: z.array(z.number().int().min(0).max(6)), start: z.string().regex(/^\d{2}:\d{2}$/), end: z.string().regex(/^\d{2}:\d{2}$/), discountBps: z.number().int().min(0).max(10000).optional(), categoryIds: z.array(zId).optional() })).max(10).optional(),

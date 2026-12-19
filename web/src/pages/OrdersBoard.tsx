@@ -270,7 +270,7 @@ export default function OrdersBoard({ initialView = 'current' }: { initialView?:
                     ))}
                   </tbody>
                 </table>
-                {(o.totals.takeawayFee ?? 0) > 0 && <div className="mt-2 flex items-center justify-between text-xs text-ink-soft"><span>Takeaway fee</span><span>{money(o.totals.takeawayFee)}</span></div>}
+                {(o.totals.takeawayFee ?? 0) > 0 && <div className="mt-2 flex items-center justify-between text-xs text-ink-soft"><span>Takeaway containers × {o.takeawayContainers ?? 0}</span><span>{money(o.totals.takeawayFee)}</span></div>}
                 <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
                   <span className="text-xs text-ink-soft">{o.totals.paid > 0 ? 'Balance due' : 'Order total'}</span>
                   <span className="text-base font-bold">{money(view === 'paid' ? o.totals.total : balance)}</span>
@@ -303,7 +303,7 @@ export default function OrdersBoard({ initialView = 'current' }: { initialView?:
                 <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
                   {o.items.map((item) => <div key={item.lineId} className="flex justify-between gap-3"><span>{item.qty} × {item.name}{item.variant ? ` · ${item.variant}` : ''}{item.modifiers.length ? <span className="block text-xs text-ink-soft">{item.modifiers.join(', ')}</span> : null}</span><span className="shrink-0 tabular-nums">{money(item.qty * item.unitPrice)}</span></div>)}
                 </div>
-                {(o.takeawayFee ?? 0) > 0 && <div className="mt-2 flex items-center justify-between text-xs text-ink-soft"><span>Takeaway fee</span><span>{money(o.takeawayFee)}</span></div>}
+                {(o.takeawayFee ?? 0) > 0 && <div className="mt-2 flex items-center justify-between text-xs text-ink-soft"><span>Takeaway containers × {o.takeawayContainers ?? 0}</span><span>{money(o.takeawayFee)}</span></div>}
                 <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
                   <span className="text-xs text-ink-soft">{paid ? `Paid${o.paymentMethod ? ` · ${o.paymentMethod === 'split' ? 'M-Pesa + Cash' : o.paymentMethod}` : ''}${o.paidBy ? ` by ${o.paidBy}` : ''}` : 'Unpaid'}</span>
                   <span className="font-bold">{money(o.total)} <span className="text-[10px] font-normal text-ink-soft">est.</span></span>
