@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banknote, Smartphone, CheckCircle2, MessageCircle, Loader2, Printer, MessageSquare, Mail, XCircle, FlaskConical } from 'lucide-react';
+import { Banknote, Smartphone, CheckCircle2, MessageCircle, Loader2, Printer, MessageSquare, Mail, XCircle, FlaskConical, ShoppingBag, ArrowRight } from 'lucide-react';
 import { Button, Field, Input, Modal, Pill, Select, cx } from '@/components/ui';
 import { useFeedback } from '@/components/feedback';
 import { api, get, post } from '@/lib/api';
@@ -115,36 +115,64 @@ export function PaymentDialog({ order, onClose, onPaid }: { order: Order; onClos
     { id: 'mpesa_manual', label: 'Manual M-Pesa', icon: CheckCircle2, show: true },
   ];
   const waiting = attempt && ['pending', 'initiated'].includes(attempt.status);
+  const checkoutLines = order.items.filter((item) => !item.voided && !item.parentLineId);
+  const submitLabel = waiting ? 'Waiting for payment confirmation' : method === 'mpesa' ? (attempt ? 'Send M-Pesa prompt again' : 'Send M-Pesa prompt') : method === 'mpesa_manual' ? `Complete sale · ${money(cents + tipCents)}` : method === 'cash' && cents === balance ? `Complete checkout · ${money(cents + tipCents)}` : method === 'cash' ? `Receive payment · ${money(cents + tipCents)}` : `Checkout · ${money(cents + tipCents)}`;
+  const submitDisabled = cents <= 0 || cents > balance || !!waiting || (method === 'cash' && tenderedCents < cents + tipCents) || (method === 'card' && !reference) || (method === 'account' && !customerId);
 
   return (
-    <Modal open onClose={onClose} title={`Payment · ${orderNumber(order.number)}`} size="lg">
-      <div className="grid gap-5 md:grid-cols-[1fr_1.3fr]">
-        <div className="space-y-3">
-          <div className="rounded-2xl bg-brand-pale p-4">
-            <p className="text-xs font-semibold uppercase text-brand-dark">Amount due</p>
-            <p className="text-3xl font-bold text-brand-dark">{money(balance)}</p>
-            {order.totals.paid > 0 && <p className="text-xs text-brand-dark">Paid so far {money(order.totals.paid)} of {money(order.totals.total)}</p>}
+    <Modal
+      open
+      onClose={onClose}
+      title={`Checkout · ${orderNumber(order.number)}`}
+      size="lg"
+      className="pos-flow-modal"
+      overlayClassName="pos-flow-backdrop"
+      footer={(
+        <div className="pos-payment-footer">
+          <div className="pos-payment-collect" aria-live="polite"><span>Amount now</span><strong>{money(cents + tipCents)}</strong></div>
+          <Button className="pos-payment-submit" size="lg" loading={busy || !!waiting} disabled={submitDisabled} onClick={pay}>{submitLabel}</Button>
+        </div>
+      )}
+    >
+      <div className="pos-payment-layout">
+        <section className="pos-payment-summary">
+          <div className="pos-payment-summary-heading">
+            <span className="pos-payment-summary-icon"><ShoppingBag className="h-5 w-5" /></span>
+            <div><p>My order</p><span>{order.type.replace('_', ' ')}{order.tableNumber ? ` · Table ${order.tableNumber}` : ''}</span></div>
           </div>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-1">
+          <p className="pos-payment-due-label">Balance due</p>
+          <p className="pos-payment-due">{money(balance)}</p>
+          {order.totals.paid > 0 && <p className="pos-payment-paid">Paid so far {money(order.totals.paid)} of {money(order.totals.total)}</p>}
+          <div className="pos-payment-ticket">
+            <div className="pos-payment-ticket-heading"><span>Order {orderNumber(order.number)}</span><span>{checkoutLines.reduce((sum, item) => sum + item.qty, 0)} items</span></div>
+            <ul>
+              {checkoutLines.slice(0, 4).map((item) => <li key={item.lineId}><span>{item.qty} × {item.name}</span><strong>{money(item.lineTotal)}</strong></li>)}
+              {checkoutLines.length > 4 && <li className="pos-payment-more">+{checkoutLines.length - 4} more items</li>}
+            </ul>
+          </div>
+          <p className="pos-split-payment-hint">Split payments are supported. Enter a partial amount, then take the balance with another method.</p>
+        </section>
+        <section className="pos-payment-form">
+          <p className="pos-payment-instruction">Choose how you’d like to pay</p>
+          <div className="pos-payment-methods">
             {methods.filter((m) => m.show).map((m) => (
-              <button key={m.id} onClick={() => { setMethod(m.id); setAttemptId(null); }} className={cx('flex items-center gap-3 rounded-xl border-2 px-3 py-3 text-sm font-semibold', method === m.id ? 'border-brand bg-brand-50 text-brand-dark' : 'border-line')}>
-                <m.icon className="h-5 w-5" /> {m.label}
+              <button key={m.id} type="button" aria-pressed={method === m.id} onClick={() => { setMethod(m.id); setAttemptId(null); }} className={cx('pos-payment-method', method === m.id && 'is-active')}>
+                <span className="pos-payment-method-icon"><m.icon className="h-5 w-5" /></span>
+                <span>{m.label}</span>
               </button>
             ))}
           </div>
-          <p className="text-xs text-ink-soft">Split payments: enter a partial amount and take the rest with another method.</p>
-        </div>
-        <div className="space-y-4">
-          <Field label="Amount to pay (KSh)">
-            <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} className="h-12 text-lg font-bold" />
-          </Field>
+          <div className="pos-payment-fields">
+            <Field label="Amount to pay (KSh)">
+              <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} className="h-12 text-lg font-bold" />
+            </Field>
           {method === 'cash' && (
             <>
               <Field label="Cash tendered (KSh)">
                 <Input inputMode="decimal" value={tendered} placeholder={amount} onChange={(e) => setTendered(e.target.value.replace(/[^\d.]/g, ''))} className="h-12 text-lg" />
               </Field>
-              <div className="flex flex-wrap gap-2">{quick.map((q) => <button key={q} onClick={() => setTendered(String(q))} className="rounded-xl border border-line px-3 py-2 text-sm font-semibold hover:bg-page">{q.toLocaleString()}</button>)}</div>
-              {tenderedCents > cents + tipCents && <p className="rounded-xl bg-page px-3 py-2 text-sm">Change: <b>{money(tenderedCents - cents - tipCents)}</b></p>}
+              <div className="pos-payment-quick-amounts">{quick.map((q) => <button key={q} onClick={() => setTendered(String(q))} className="rounded-xl border border-line px-3 py-2 text-sm font-semibold hover:bg-page">{q.toLocaleString()}</button>)}</div>
+              {tenderedCents > cents + tipCents && <p className="pos-payment-change rounded-xl bg-page px-3 py-2 text-sm">Change: <b>{money(tenderedCents - cents - tipCents)}</b></p>}
             </>
           )}
           {method === 'mpesa' && (
@@ -153,7 +181,7 @@ export function PaymentDialog({ order, onClose, onPaid }: { order: Order; onClos
                 <Input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="h-12 text-lg" />
               </Field>
               {attempt && (
-                <div className={cx('rounded-xl border p-3 text-sm', attempt.status === 'succeeded' ? 'border-brand bg-brand-pale' : waiting ? 'border-warn bg-warn-pale' : 'border-danger/40 bg-danger-pale')}>
+                <div className={cx('pos-payment-attempt rounded-xl border p-3 text-sm', attempt.status === 'succeeded' ? 'border-brand bg-brand-pale' : waiting ? 'border-warn bg-warn-pale' : 'border-danger/40 bg-danger-pale')}>
                   <div className="flex items-center gap-2 font-semibold">
                     {waiting ? <Loader2 className="h-4 w-4 animate-spin" /> : attempt.status === 'succeeded' ? <CheckCircle2 className="h-4 w-4 text-brand" /> : <XCircle className="h-4 w-4 text-danger" />}
                     {waiting ? 'Waiting for the customer to enter their M-Pesa PIN…' : attempt.status === 'succeeded' ? `Paid — ${attempt.mpesaReceipt}` : attempt.resultDesc ?? attempt.error ?? attempt.status}
@@ -184,9 +212,9 @@ export function PaymentDialog({ order, onClose, onPaid }: { order: Order; onClos
             <p className="rounded-xl bg-brand-pale px-3 py-2 text-sm text-brand-dark">The customer paid to your Till / Paybill number and you have seen the M-Pesa message. Completing the sale records it as M-Pesa under your name.</p>
           )}
           {(method === 'cash' || method === 'mpesa' || method === 'mpesa_manual') && (
-            <div>
+            <div className="pos-payment-tip">
               <p className="label mb-1.5">Tip (optional)</p>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="pos-payment-tip-options">
                 {[0, 5, 10].map((pct) => {
                   const v = pct ? Math.round((cents * pct) / 100 / 100) * 100 : 0;
                   const on = pct ? tipCents === v && v > 0 : !tipCents;
@@ -197,10 +225,8 @@ export function PaymentDialog({ order, onClose, onPaid }: { order: Order; onClos
               {tipCents > 0 && <p className="mt-1 text-xs text-ink-soft">Customer pays <b>{money(cents + tipCents)}</b> · tip {money(tipCents)} goes to {order.waiterName ?? 'the waiter'}</p>}
             </div>
           )}
-          <Button size="lg" className="w-full" loading={busy} disabled={cents <= 0 || cents > balance || !!waiting || (method === 'cash' && tenderedCents < cents + tipCents) || (method === 'card' && !reference) || (method === 'account' && !customerId)} onClick={pay}>
-            {method === 'mpesa' ? (attempt && !waiting ? 'Send prompt again' : 'Send M-Pesa prompt') : method === 'mpesa_manual' ? `Complete sale · ${money(cents + tipCents)}` : method === 'cash' && cents === balance ? `Mark as paid · ${money(cents + tipCents)}` : method === 'cash' ? `Receive payment · ${money(cents + tipCents)}` : `Charge ${money(cents + tipCents)}`}
-          </Button>
-        </div>
+          </div>
+        </section>
       </div>
     </Modal>
   );
@@ -260,27 +286,38 @@ export function ReceiptPanel({ order, onClose }: { order: Order; onClose: () => 
     }
   }
   return (
-    <Modal open onClose={onClose} title="Payment complete" size="md" footer={<Button onClick={onClose}>New order</Button>}>
-      <div className="space-y-4">
-        <div className="flex items-center gap-3 rounded-2xl bg-brand-pale p-4 text-brand-dark">
-          <CheckCircle2 className="h-8 w-8" />
+    <Modal
+      open
+      onClose={onClose}
+      title="Checkout complete"
+      size="md"
+      className="pos-flow-modal pos-receipt-modal"
+      overlayClassName="pos-flow-backdrop"
+      footer={<Button className="pos-next-order" size="lg" icon={<ArrowRight className="h-4 w-4" />} onClick={onClose}>Start next order</Button>}
+    >
+      <div className="pos-receipt-content">
+        <div className="pos-receipt-success" role="status" aria-live="polite">
+          <span className="pos-receipt-check"><CheckCircle2 className="h-8 w-8" /></span>
           <div>
-            <p className="font-bold">{money(order.totals.total)} received</p>
-            <p className="text-sm">Receipt {order.receiptNumber}{order.source === 'offline' ? ' · pending cloud verification' : ''}</p>
-            {payerName && <p className="mt-0.5 text-sm font-semibold">Paid by {payerName}</p>}
+            <p className="pos-receipt-success-eyebrow">Order {orderNumber(order.number)} complete</p>
+            <p className="pos-receipt-success-total">{money(order.totals.total)} received</p>
+            <p className="pos-receipt-success-reference">Receipt {order.receiptNumber}{order.source === 'offline' ? ' · pending cloud verification' : ''}</p>
+            {payerName && <p className="mt-1 text-sm font-semibold">Paid by {payerName}</p>}
           </div>
         </div>
         <ReceiptPaper doc={data?.doc} animate />
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={print} disabled={(data?.printCount ?? 0) > 0 && !can('receipts.reprint')}>
+          <Button className="pos-receipt-print" variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={print} disabled={(data?.printCount ?? 0) > 0 && !can('receipts.reprint')}>
             {(data?.printCount ?? 0) > 0 ? 'Reprint (duplicate)' : 'Print receipt'}
           </Button>
         </div>
-        <div className="flex gap-2">
-          <Input placeholder="Phone or email" value={to} onChange={(e) => setTo(e.target.value)} />
-          <Button variant="secondary" icon={<MessageSquare className="h-4 w-4" />} onClick={() => send('sms')} disabled={!to || to.includes('@')}>SMS</Button>
-          <Button variant="secondary" icon={<MessageCircle className="h-4 w-4" />} onClick={() => send('whatsapp')} disabled={!to || to.includes('@')}>WhatsApp</Button>
-          <Button variant="secondary" icon={<Mail className="h-4 w-4" />} onClick={() => send('email')} disabled={!to.includes('@')}>Email</Button>
+        <div className="pos-receipt-delivery">
+          <Input placeholder="Phone or email for receipt" value={to} onChange={(e) => setTo(e.target.value)} />
+          <div className="pos-receipt-delivery-actions">
+            <Button variant="secondary" icon={<MessageSquare className="h-4 w-4" />} onClick={() => send('sms')} disabled={!to || to.includes('@')}>SMS</Button>
+            <Button variant="secondary" icon={<MessageCircle className="h-4 w-4" />} onClick={() => send('whatsapp')} disabled={!to || to.includes('@')}>WhatsApp</Button>
+            <Button variant="secondary" icon={<Mail className="h-4 w-4" />} onClick={() => send('email')} disabled={!to.includes('@')}>Email</Button>
+          </div>
         </div>
       </div>
     </Modal>

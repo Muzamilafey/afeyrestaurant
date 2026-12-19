@@ -33,6 +33,8 @@ export function ModifierDialog({ product, groups, station, kind = station === 'b
       open
       onClose={onClose}
       title={product.name.toLocaleUpperCase()}
+      className="pos-flow-modal pos-modifier-modal"
+      overlayClassName="pos-flow-backdrop"
       footer={
         <div className="flex w-full items-center justify-between gap-3">
           <div className="flex items-center gap-2 rounded-xl bg-page p-1">

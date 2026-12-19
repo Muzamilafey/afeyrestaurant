@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { Utensils, Beef, Salad, Sandwich, CupSoda, Beer, Martini as MartiniIcon, Wine, Pizza, Coffee, IceCream, Fish, Soup, Cake, Croissant, Drumstick, Egg, Apple, Citrus, GlassWater, LayoutGrid, Users, type LucideIcon, Search, ScanBarcode, Trash2, Minus, Plus, Send, PauseCircle, PlayCircle, ArrowRightLeft, Merge, Split, Printer, Percent, Ban, UtensilsCrossed, ShoppingBag, Bike, Martini, ChefHat, StickyNote, UserRound, CloudOff, QrCode, History, X } from 'lucide-react';
+import { Utensils, Beef, Salad, Sandwich, CupSoda, Beer, Martini as MartiniIcon, Wine, Pizza, Coffee, IceCream, Fish, Soup, Cake, Croissant, Drumstick, Egg, Apple, Citrus, GlassWater, LayoutGrid, Users, type LucideIcon, Search, ScanBarcode, Trash2, Minus, Plus, Send, PauseCircle, PlayCircle, ArrowRightLeft, Merge, Split, Printer, Percent, Ban, UtensilsCrossed, ShoppingBag, Bike, Martini, ChefHat, StickyNote, UserRound, CloudOff, QrCode, History, X, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useFeedback } from '@/components/feedback';
 import { Button, Input, Modal, Pill, Select, Skeleton, StatusPill, cx, Empty, Field } from '@/components/ui';
@@ -15,7 +15,7 @@ import { OfflinePayDialog, type OfflinePayment } from './OfflinePayDialog';
 import { AssignRiderDialog, type DeliveryDetails } from './AssignRiderDialog';
 import { SoldOutDialog } from '@/components/SoldOutDialog';
 import { publishDisplay } from '@/lib/customerDisplay';
-import { ProductCard } from './ProductCard';
+import { ProductCard, ProductImage } from './ProductCard';
 import { ModifierDialog } from './ModifierDialog';
 import { PaymentDialog, ReceiptPanel } from './PaymentDialog';
 import type { Catalog, DraftLine, Order, Product } from './types';
@@ -160,6 +160,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
   const [pickRiderFor, setPickRiderFor] = useState<null | 'send' | 'pay'>(null);
   const [offlineReceipt, setOfflineReceipt] = useState<Order | null>(null);
   const [offlineOrderSaved, setOfflineOrderSaved] = useState<LocalOfflineOrder | null>(null);
+  const [sentConfirmation, setSentConfirmation] = useState<{ number: string; message: string } | null>(null);
   const ordersToLockAfterBill = useRef(new Set<string>());
   const [showDeviceOrders, setShowDeviceOrders] = useState(false);
   // Narrow screens open the order panel as a bottom sheet.
@@ -180,6 +181,12 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
     window.addEventListener('keydown', closeOnEscape);
     return () => { window.cancelAnimationFrame(focusCloseButton); window.removeEventListener('keydown', closeOnEscape); };
   }, [closeCart, showCart]);
+
+  useEffect(() => {
+    if (!sentConfirmation) return;
+    const timeout = window.setTimeout(() => setSentConfirmation(null), 4400);
+    return () => window.clearTimeout(timeout);
+  }, [sentConfirmation]);
 
   useEffect(() => {
     if (params.get('pay') === '1' && order && ['open', 'held'].includes(order.status)) {
@@ -218,6 +225,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
   }, [offlineOrderSaved, orderId, order, params, mode, tableId, online, offlineTables, tablesQ.isSuccess, pickTableFor, waiter]);
 
   const categoriesById = useMemo(() => new Map(catalog?.categories.map((c) => [c._id, c]) ?? []), [catalog]);
+  const productsById = useMemo(() => new Map(catalog?.products.map((product) => [product._id, product]) ?? []), [catalog]);
   // The primary category controls prep station and outlet; extra categories only add menu placements.
   const inOutlet = (categoryId: string) => (categoriesById.get(categoryId)?.station === 'bar') === (outlet === 'bar');
   const outletProducts = useMemo(() => (catalog?.products ?? []).filter((p) => fullMenu || inOutlet(p.categoryId)), [catalog, fullMenu, outlet, categoriesById]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -369,11 +377,13 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
     if (needsRider(delivery)) return setPickRiderFor('send');
     setBusy('send');
     try {
-      let sent: string | null = null;
+      let sentMessage: string | null = null;
+      let sentNumber: string | null = null;
       if (!order) {
         const o = await createFromDraft(true, table, delivery);
         if (o) {
-          sent = `Order ${o.number} sent${o.delivery?.riderName ? ` · rider ${o.delivery.riderName}` : ''}`;
+          sentNumber = o.number;
+          sentMessage = `Sent to preparation${o.delivery?.riderName ? ` · rider ${o.delivery.riderName}` : ''}`;
           if (terminalToken) ordersToLockAfterBill.current.add(o._id);
           if (session?.user.role?.key === 'waiter') await printOrderBill(o._id).catch(handleError);
         }
@@ -381,18 +391,19 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
         const r = await post<{ order: Order; tickets: unknown[] }>(`/orders/${order._id}/send`, { submissionKey: uuid() });
         qc.setQueryData(['order', order._id], (old: { order: Order } | undefined) => ({ ...(old ?? {}), order: r.order }));
         if (r.tickets.length) {
-          sent = `${order.number} sent to kitchen/bar`;
+          sentNumber = r.order.number;
+          sentMessage = 'Sent to kitchen/bar';
           if (terminalToken) ordersToLockAfterBill.current.add(order._id);
           if (session?.user.role?.key === 'waiter') await printOrderBill(order._id).catch(handleError);
         }
         else toast('Nothing new to send');
       }
       // Sent: start a fresh order straight away. The sent one stays open in the strip below (tap it to add or pay).
-      if (sent) {
+      if (sentMessage) {
         setOrder(null);
         resetDraft();
         qc.invalidateQueries({ queryKey: ['tables'] });
-        toast(`${sent} · new order started`);
+        setSentConfirmation({ number: orderNumber(sentNumber ?? order?.number ?? '—'), message: `${sentMessage} · new order started` });
       }
     } catch (e) {
       handleError(e);
@@ -719,6 +730,13 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
               </button>
             </div>
           </div>
+          {sentConfirmation && (
+            <div className="pos-order-confirmation" role="status" aria-live="polite">
+              <span className="pos-order-confirmation-icon"><CheckCircle2 className="h-6 w-6" /></span>
+              <span className="pos-order-confirmation-copy"><strong>Order {sentConfirmation.number} placed</strong><small>{sentConfirmation.message}</small></span>
+              <button type="button" onClick={() => setSentConfirmation(null)} aria-label="Dismiss order confirmation"><X className="h-4 w-4" /></button>
+            </div>
+          )}
           {usingCache && (
             <div className="flex items-center gap-2 bg-warn-pale px-4 py-2 text-xs text-warn-ink"><CloudOff className="h-4 w-4" /> Showing the menu cached at {new Date(offlineCatalog!.savedAt).toLocaleString()}. Prices and stock may have changed.</div>
           )}
@@ -766,8 +784,8 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
           <div className="border-b border-line p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase text-ink-soft">{order ? 'Order' : 'New order'}</p>
-                <p className="text-lg font-bold">{order ? orderNumber(order.number) : 'Draft'}</p>
+                <p className="pos-order-kicker">My order</p>
+                <p className="pos-order-reference">{order ? orderNumber(order.number) : 'Your selection'}</p>
               </div>
               <div className="flex items-center gap-2">
                 {order && <StatusPill status={order.status} />}
@@ -842,11 +860,13 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
                       {(l as { station?: string }).station === 'bar' ? <Martini className="h-3.5 w-3.5" /> : <ChefHat className="h-3.5 w-3.5" />}
                     </li>
                   );
+                  const menuProduct = productsById.get(l.productId);
                   return (
-                    <li key={l.lineId} className="py-3">
-                      <div className="flex items-start gap-2">
+                    <li key={l.lineId} className="pos-order-line py-3">
+                      <div className="flex items-start gap-3">
+                        <div className="pos-order-line-image">{menuProduct ? <ProductImage product={menuProduct} kind={categoriesById.get(menuProduct.categoryId)?.kind ?? 'other'} /> : <ShoppingBag className="h-5 w-5" />}</div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold leading-tight uppercase">{l.name}</p>
+                          <p className="pos-order-line-name">{l.name}</p>
                           {l.modifiers.length > 0 && <p className="text-xs text-ink-soft">{l.modifiers.map((m) => m.name).join(', ')}</p>}
                           {l.notes && <p className="text-xs italic text-warn-ink">“{l.notes}”</p>}
                           <div className="mt-1 flex items-center gap-1.5">
@@ -876,8 +896,8 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
             )}
           </div>
 
-          <div className="border-t border-line p-4">
-            <dl className="space-y-1 text-sm">
+          <div className="pos-order-footer border-t border-line p-4">
+            <dl className="pos-checkout-totals space-y-1 text-sm">
               {order ? (
                 <>
                   <Row label="Subtotal" value={money(order.totals.subtotal)} />
@@ -887,20 +907,20 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
                   {(order.totals.takeawayFee ?? 0) > 0 && <Row label="Takeaway fee" value={money(order.totals.takeawayFee)} />}
                   {(order.taxBreakdown ?? []).map((t) => <Row key={t.code} label={`${t.code} ${t.rateBps / 100}%${t.inclusive ? ' (incl.)' : ''}`} value={money(t.amount)} muted />)}
                   {order.totals.paid > 0 && <Row label="Paid" value={money(order.totals.paid)} />}
-                  <div className="flex items-center justify-between pt-1 text-base font-bold"><dt>{order.totals.paid > 0 ? 'Balance' : 'Total'}</dt><dd>{money(order.totals.total - order.totals.paid)}</dd></div>
+                <div className="pos-grand-total flex items-center justify-between pt-1 text-base font-bold"><dt>{order.totals.paid > 0 ? 'Balance' : 'Total'}</dt><dd>{money(order.totals.total - order.totals.paid)}</dd></div>
                 </>
               ) : (
                 <>
                   <Row label="Subtotal" value={money(draftTotal)} />
                   {estService > 0 && <Row label="Service charge (est.)" value={money(estService)} />}
                   {estTakeaway > 0 && <Row label="Takeaway fee" value={money(estTakeaway)} />}
-                  <div className="flex items-center justify-between pt-1 text-base font-bold"><dt>Total (est.)</dt><dd>{money(draftTotal + estService + estTakeaway)}</dd></div>
+                  <div className="pos-grand-total flex items-center justify-between pt-1 text-base font-bold"><dt>Total (est.)</dt><dd>{money(draftTotal + estService + estTakeaway)}</dd></div>
                   <p className="text-[11px] text-ink-soft">Taxes and final total are calculated by the server when the order is placed.</p>
                 </>
               )}
             </dl>
             {!locked && (
-              <div className="mt-3 grid grid-cols-4 gap-1.5">
+              <div className="pos-order-tools mt-3 grid grid-cols-4 gap-1.5">
                 <IconBtn icon={Percent} label="Discount" onClick={discount} disabled={!order || !can('orders.discount')} />
                 <IconBtn icon={order?.status === 'held' ? PlayCircle : PauseCircle} label={order?.status === 'held' ? 'Resume' : 'Hold'} onClick={() => (order ? action('hold', () => post(`/orders/${order._id}/${order.status === 'held' ? 'resume' : 'hold'}`), order.status === 'held' ? 'Order resumed' : 'Order held') : createFromDraft(false).then((o) => o && post(`/orders/${o._id}/hold`).then(() => { setOrder(null); toast('Order held'); })).catch(handleError))} disabled={!order && !draft.length} />
                 <IconBtn icon={ArrowRightLeft} label="Transfer" onClick={() => setDialog('transfer')} disabled={!order || !can('orders.transfer')} />
@@ -918,10 +938,10 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
               }}><Ban className="h-3.5 w-3.5" /> Void order</button>
             )}
             <div className={cx('mt-3 grid gap-2', !locked && !can('payments.receive') ? 'grid-cols-1' : 'grid-cols-2')}>
-              <Button variant="secondary" size="lg" icon={<Send className="h-4 w-4" />} disabled={!hasNew || !!locked || (!!order && !online) || (!online && !offlineActions.includes('create_order'))} loading={busy === 'send'} onClick={() => placeOrder()}>{online ? 'Place order' : 'Save offline order'}</Button>
+              <Button variant="secondary" size="lg" className="pos-place-order" icon={<Send className="h-4 w-4" />} disabled={!hasNew || !!locked || (!!order && !online) || (!online && !offlineActions.includes('create_order'))} loading={busy === 'send'} onClick={() => placeOrder()}>{online ? 'Place order' : 'Save offline order'}</Button>
               {locked ? (
-                <Button size="lg" onClick={() => setPaying(true)} disabled={order?.status !== 'paid'}>Receipt</Button>
-              ) : can('payments.receive') && <Button size="lg" disabled={lines.length === 0 || (order ? order.totals.total - order.totals.paid <= 0 : false)} loading={busy === 'pay'} onClick={() => startPayment()}>{online ? 'Pay' : 'Pay (offline)'}</Button>}
+                <Button size="lg" className="pos-checkout-action" onClick={() => setPaying(true)} disabled={order?.status !== 'paid'}>Receipt</Button>
+              ) : can('payments.receive') && <Button size="lg" className="pos-checkout-action" disabled={lines.length === 0 || (order ? order.totals.total - order.totals.paid <= 0 : false)} loading={busy === 'pay'} onClick={() => startPayment()}>{online ? 'Checkout' : 'Checkout offline'}</Button>}
             </div>
           </div>
         </aside>
