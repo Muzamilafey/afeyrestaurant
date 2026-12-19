@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banknote, Smartphone, CheckCircle2, MessageCircle, Loader2, Printer, MessageSquare, Mail, XCircle, FlaskConical, ShoppingBag, ArrowRight } from 'lucide-react';
-import { Button, Field, Input, Modal, Pill, Select, cx } from '@/components/ui';
+import { Banknote, Smartphone, CheckCircle2, MessageCircle, Loader2, Printer, MessageSquare, Mail, XCircle, FlaskConical, ShoppingBag, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Button, Field, Input, Modal, Pill, cx } from '@/components/ui';
 import { useFeedback } from '@/components/feedback';
 import { api, get, post } from '@/lib/api';
-import { money, toCents, uuid, fromCents, orderNumber } from '@/lib/format';
+import { money, toCents, uuid, orderNumber } from '@/lib/format';
 import { printReceipt, type ReceiptDoc } from '@/lib/printing';
 import { ReceiptPaper } from '@/components/ReceiptPaper';
 import { pickReceiptPrinter } from '@/lib/till';
@@ -12,31 +12,25 @@ import { useAuth } from '@/auth/AuthContext';
 import type { Order } from './types';
 import { publishDisplay } from '@/lib/customerDisplay';
 
-type Method = 'cash' | 'mpesa' | 'card' | 'account' | 'mpesa_manual';
 interface Attempt { _id: string; status: string; resultDesc?: string; mpesaReceipt?: string; provider: string; error?: string }
 
-export function PaymentDialog({ order, onClose, onPaid, initialMethod = 'cash' }: { order: Order; onClose: () => void; onPaid: (o: Order) => void; initialMethod?: Method }) {
-  const { can } = useAuth();
+export function PaymentDialog({ order, onClose, onPaid, initialMethod = null }: { order: Order; onClose: () => void; onPaid: (o: Order) => void; initialMethod?: 'cash' | 'mpesa' | null }) {
   const { toast, handleError, withApproval } = useFeedback();
   const qc = useQueryClient();
   const balance = order.totals.total - order.totals.paid;
-  const [method, setMethod] = useState<Method>(initialMethod);
-  const [amount, setAmount] = useState(fromCents(balance));
+  const [method, setMethod] = useState<'cash' | 'mpesa' | null>(initialMethod);
   const [tendered, setTendered] = useState('');
-  const [reference, setReference] = useState('');
   const [phone, setPhone] = useState(order.customerPhone ? `0${order.customerPhone.slice(3)}` : '');
-  const [customerId, setCustomerId] = useState(order.customerId ?? '');
   const [busy, setBusy] = useState(false);
   const [attemptId, setAttemptId] = useState<string | null>(null);
   const [paidOrder, setPaidOrder] = useState<Order | null>(order.status === 'paid' ? order : null);
   const [idemKey, setIdemKey] = useState(uuid());
 
-  useEffect(() => setAmount(fromCents(balance)), [balance]);
-  const cents = toCents(amount || 0);
+  const cents = balance;
   // Tip on top of the bill (cash and M-Pesa). Kept out of sales and credited to the order's waiter.
   const [tipText, setTipText] = useState('');
-  const tipCents = method === 'cash' || method === 'mpesa' || method === 'mpesa_manual' ? toCents(tipText || 0) : 0;
-  const tenderedCents = tendered ? toCents(tendered) : cents + tipCents;
+  const tipCents = method === 'cash' || method === 'mpesa' ? toCents(tipText || 0) : 0;
+  const tenderedCents = tendered.trim() ? toCents(tendered) : 0;
 
   const { data: attempt } = useQuery<Attempt>({
     queryKey: ['attempt', attemptId],
@@ -44,8 +38,9 @@ export function PaymentDialog({ order, onClose, onPaid, initialMethod = 'cash' }
     enabled: !!attemptId,
     refetchInterval: (q) => (['pending', 'initiated'].includes(q.state.data?.status ?? 'pending') ? 2000 : false),
   });
-  const { data: customers } = useQuery<Array<{ _id: string; name: string; phone?: string; credit?: { approved: boolean; limit: number; balance: number } }>>({ queryKey: ['credit-customers'], queryFn: () => get('/crm/customers'), enabled: method === 'account' });
-
+  const waiting = attempt && ['pending', 'initiated'].includes(attempt.status);
+  const confirming = attempt?.status === 'succeeded';
+  const paymentLocked = !!waiting || !!confirming;
   useEffect(() => {
     if (!attempt) return;
     if (attempt.status === 'succeeded') {
@@ -67,7 +62,16 @@ export function PaymentDialog({ order, onClose, onPaid, initialMethod = 'cash' }
     return [...new Set([b, Math.ceil(b / 100) * 100, Math.ceil(b / 500) * 500, Math.ceil(b / 1000) * 1000])].filter((v) => v >= b).slice(0, 4);
   }, [balance]);
 
+  function chooseMethod(next: 'cash' | 'mpesa' | null) {
+    if (paymentLocked) return;
+    setMethod(next);
+    setTendered('');
+    setTipText('');
+    setAttemptId(null);
+  }
+
   async function pay() {
+    if (!method) return;
     setBusy(true);
     try {
       if (method === 'mpesa') {
@@ -77,10 +81,8 @@ export function PaymentDialog({ order, onClose, onPaid, initialMethod = 'cash' }
         return;
       }
       const body: Record<string, unknown> = { method, amount: cents, idempotencyKey: idemKey };
-      if (method === 'cash') body.tendered = tenderedCents;
+      body.tendered = tenderedCents;
       if (tipCents > 0) body.tip = tipCents;
-      if (method === 'card') body.reference = reference.trim();
-      if (method === 'account') body.customerId = customerId;
       const r = await withApproval((approval) => post<{ order: Order; payment: { change: number } }>(`/orders/${order._id}/payments`, { ...body, approval }));
       setIdemKey(uuid());
       if (method === 'cash' && r.payment.change > 0) toast(`Change due: ${money(r.payment.change)}`, 'info');
@@ -104,20 +106,15 @@ export function PaymentDialog({ order, onClose, onPaid, initialMethod = 'cash' }
     const base = { orderNumber: orderNumber(o.number), lines, subtotal: o.totals.subtotal, total: o.totals.total, paid: o.totals.paid, balance: o.totals.total - o.totals.paid };
     if (paidOrder) publishDisplay({ ...base, stage: 'paid', tip: paidOrder.totals.tips || undefined, receiptNumber: paidOrder.receiptNumber });
     else if (method === 'mpesa' && attempt && ['pending', 'initiated'].includes(attempt.status)) publishDisplay({ ...base, stage: 'mpesa', tip: tipCents || undefined, message: `Enter your M-Pesa PIN on ${phone.replace(/^(\d{4})\d+(\d{3})$/, '$1 *** $2')} to pay ${money(Math.round((cents + tipCents) / 100) * 100)}` });
-    else publishDisplay({ ...base, stage: 'pay', tip: tipCents || undefined, message: method === 'mpesa_manual' ? 'Pay to our Till / Paybill by M-Pesa' : method === 'cash' ? 'Paying by cash' : undefined });
+    else publishDisplay({ ...base, stage: 'pay', tip: tipCents || undefined, message: method === 'cash' ? 'Paying by cash' : undefined });
   }, [paidOrder, order, method, attempt?.status, tipCents, cents, phone]);
 
   if (paidOrder) return <ReceiptPanel order={paidOrder} onClose={onClose} />;
 
-  const methods: Array<{ id: Method; label: string; icon: typeof Banknote; show: boolean }> = [
-    { id: 'cash', label: 'Cash', icon: Banknote, show: true },
-    { id: 'mpesa', label: 'M-Pesa', icon: Smartphone, show: true },
-    { id: 'mpesa_manual', label: 'Manual M-Pesa', icon: CheckCircle2, show: true },
-  ];
-  const waiting = attempt && ['pending', 'initiated'].includes(attempt.status);
   const checkoutLines = order.items.filter((item) => !item.voided && !item.parentLineId);
-  const submitLabel = waiting ? 'Waiting for payment confirmation' : method === 'mpesa' ? (attempt ? 'Send STK Push again' : 'Send STK Push') : method === 'mpesa_manual' ? `Mark paid · ${money(cents + tipCents)}` : method === 'cash' && cents === balance ? `Pay · ${money(cents + tipCents)}` : method === 'cash' ? `Receive payment · ${money(cents + tipCents)}` : `Pay · ${money(cents + tipCents)}`;
-  const submitDisabled = cents <= 0 || cents > balance || !!waiting || (method === 'cash' && tenderedCents < cents + tipCents) || (method === 'card' && !reference) || (method === 'account' && !customerId);
+  const phoneDigits = phone.replace(/\D/g, '');
+  const submitLabel = waiting ? 'Waiting for confirmation' : confirming ? 'Confirming payment' : method === 'mpesa' ? (attempt ? 'Send prompt again' : 'Send prompt') : `Pay · ${money(cents + tipCents)}`;
+  const submitDisabled = !method || cents <= 0 || paymentLocked || (method === 'cash' && tenderedCents < cents + tipCents) || (method === 'mpesa' && (phoneDigits.length < 9 || phoneDigits.length > 16));
 
   return (
     <Modal
@@ -127,10 +124,10 @@ export function PaymentDialog({ order, onClose, onPaid, initialMethod = 'cash' }
       size="lg"
       className="pos-flow-modal"
       overlayClassName="pos-flow-backdrop"
-      footer={(
+      footer={method && (
         <div className="pos-payment-footer">
-          <div className="pos-payment-collect" aria-live="polite"><span>Amount now</span><strong>{money(cents + tipCents)}</strong></div>
-          <Button className="pos-payment-submit" size="lg" loading={busy || !!waiting} disabled={submitDisabled} onClick={pay}>{submitLabel}</Button>
+          <div className="pos-payment-collect" aria-live="polite"><span>Due now</span><strong>{money(cents + tipCents)}</strong></div>
+          <Button className="pos-payment-submit" size="lg" loading={busy || paymentLocked} disabled={submitDisabled} onClick={pay}>{submitLabel}</Button>
         </div>
       )}
     >
@@ -150,82 +147,73 @@ export function PaymentDialog({ order, onClose, onPaid, initialMethod = 'cash' }
               {checkoutLines.length > 4 && <li className="pos-payment-more">+{checkoutLines.length - 4} more items</li>}
             </ul>
           </div>
-          <p className="pos-split-payment-hint">Split payments are supported. Enter a partial amount, then take the balance with another method.</p>
+          <p className="pos-split-payment-hint">{method === 'cash' ? 'Enter the cash received to see the change due.' : method === 'mpesa' ? 'Send a secure STK prompt to the customer’s phone and wait for confirmation.' : 'Choose cash or M-Pesa to continue.'}</p>
         </section>
         <section className="pos-payment-form">
-          <p className="pos-payment-instruction">Choose how you’d like to pay</p>
-          <div className="pos-payment-methods">
-            {methods.filter((m) => m.show).map((m) => (
-              <button key={m.id} type="button" aria-pressed={method === m.id} onClick={() => { setMethod(m.id); setAttemptId(null); }} className={cx('pos-payment-method', method === m.id && 'is-active')}>
-                <span className="pos-payment-method-icon"><m.icon className="h-5 w-5" /></span>
-                <span>{m.label}</span>
+          {!method ? (
+            <div className="pos-payment-choices">
+              <p className="pos-payment-instruction">How would you like to pay?</p>
+              <button type="button" className="pos-payment-method" onClick={() => chooseMethod('cash')}>
+                <span className="pos-payment-method-icon"><Banknote className="h-5 w-5" /></span><span>Cash</span>
               </button>
-            ))}
-          </div>
-          <div className="pos-payment-fields">
-            <Field label="Amount to pay (KSh)">
-              <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} className="h-12 text-lg font-bold" />
-            </Field>
-          {method === 'cash' && (
-            <>
-              <Field label="Cash tendered (KSh)">
-                <Input inputMode="decimal" value={tendered} placeholder={amount} onChange={(e) => setTendered(e.target.value.replace(/[^\d.]/g, ''))} className="h-12 text-lg" />
-              </Field>
-              <div className="pos-payment-quick-amounts">{quick.map((q) => <button key={q} onClick={() => setTendered(String(q))} className="rounded-xl border border-line px-3 py-2 text-sm font-semibold hover:bg-page">{q.toLocaleString()}</button>)}</div>
-              {tenderedCents > cents + tipCents && <p className="pos-payment-change rounded-xl bg-page px-3 py-2 text-sm">Change: <b>{money(tenderedCents - cents - tipCents)}</b></p>}
-            </>
-          )}
-          {method === 'mpesa' && (
-            <>
-              <Field label="Customer M-Pesa number" hint="Safaricom number, e.g. 0712 345 678. Amount is rounded to whole shillings.">
-                <Input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="h-12 text-lg" />
-              </Field>
-              {attempt && (
-                <div className={cx('pos-payment-attempt rounded-xl border p-3 text-sm', attempt.status === 'succeeded' ? 'border-brand bg-brand-pale' : waiting ? 'border-warn bg-warn-pale' : 'border-danger/40 bg-danger-pale')}>
-                  <div className="flex items-center gap-2 font-semibold">
-                    {waiting ? <Loader2 className="h-4 w-4 animate-spin" /> : attempt.status === 'succeeded' ? <CheckCircle2 className="h-4 w-4 text-brand" /> : <XCircle className="h-4 w-4 text-danger" />}
-                    {waiting ? 'Waiting for the customer to enter their M-Pesa PIN…' : attempt.status === 'succeeded' ? `Paid — ${attempt.mpesaReceipt}` : attempt.resultDesc ?? attempt.error ?? attempt.status}
-                  </div>
-                  {waiting && <p className="mt-1 text-xs">The order is marked paid only after Safaricom confirms the payment.</p>}
-                  {attempt.provider === 'mock' && waiting && (
-                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-warn/40 pt-2">
+              <button type="button" className="pos-payment-method" onClick={() => chooseMethod('mpesa')}>
+                <span className="pos-payment-method-icon"><Smartphone className="h-5 w-5" /></span><span>M-Pesa</span>
+              </button>
+            </div>
+          ) : (
+            <div className="pos-payment-fields">
+              {!paymentLocked && <button type="button" className="pos-payment-change-method" onClick={() => chooseMethod(null)}><ArrowLeft className="h-4 w-4" /> Change payment method</button>}
+              {method === 'cash' && (
+                <>
+                  <p className="pos-payment-instruction">Cash payment</p>
+                  <Field label="Cash given (KSh)">
+                    <Input autoFocus inputMode="decimal" value={tendered} onChange={(e) => setTendered(e.target.value.replace(/[^\d.]/g, ''))} className="h-12 text-lg font-bold" placeholder="Enter amount received" />
+                  </Field>
+                  <div className="pos-payment-quick-amounts">{quick.map((q) => <button key={q} type="button" onClick={() => setTendered(String(q))} className="rounded-xl border border-line px-3 py-2 text-sm font-semibold hover:bg-page">{q.toLocaleString()}</button>)}</div>
+                  {!!tendered.trim() && <p className={cx('pos-cash-result rounded-xl px-3 py-2 text-sm', tenderedCents >= cents + tipCents ? 'is-ready' : 'is-short')}>
+                    {tenderedCents >= cents + tipCents ? <>Change due: <b>{money(tenderedCents - cents - tipCents)}</b></> : <>Still needed: <b>{money(cents + tipCents - tenderedCents)}</b></>}
+                  </p>}
+                  <details className="pos-payment-tip"><summary>Add a tip (optional)</summary><div className="pos-payment-tip-options">
+                    {[0, 5, 10].map((pct) => {
+                      const value = pct ? Math.round((cents * pct) / 100 / 100) * 100 : 0;
+                      const selected = pct ? tipCents === value && value > 0 : !tipCents;
+                      return <button key={pct} type="button" disabled={paymentLocked} onClick={() => setTipText(value ? String(value / 100) : '')} className={cx('rounded-xl border-2 px-3 py-1.5 text-sm font-semibold', selected ? 'border-brand bg-brand-50 text-brand-dark' : 'border-line hover:bg-page')}>{pct ? `${pct}% · ${money(value)}` : 'No tip'}</button>;
+                    })}
+                    <Input inputMode="decimal" value={tipText} disabled={paymentLocked} onChange={(e) => setTipText(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Other" className="w-24" aria-label="Tip amount" />
+                  </div></details>
+                </>
+              )}
+              {method === 'mpesa' && (
+                <>
+                  <p className="pos-payment-instruction">M-Pesa STK Push</p>
+                  <Field label="Customer phone number" hint="The customer receives a secure payment prompt on this number.">
+                    <Input autoFocus inputMode="tel" value={phone} disabled={paymentLocked} onChange={(e) => setPhone(e.target.value)} className="h-12 text-lg" placeholder="0712 345 678" />
+                  </Field>
+                  <details className="pos-payment-tip"><summary>Add a tip (optional)</summary><div className="pos-payment-tip-options">
+                    {[0, 5, 10].map((pct) => {
+                      const value = pct ? Math.round((cents * pct) / 100 / 100) * 100 : 0;
+                      const selected = pct ? tipCents === value && value > 0 : !tipCents;
+                      return <button key={pct} type="button" disabled={paymentLocked} onClick={() => setTipText(value ? String(value / 100) : '')} className={cx('rounded-xl border-2 px-3 py-1.5 text-sm font-semibold', selected ? 'border-brand bg-brand-50 text-brand-dark' : 'border-line hover:bg-page')}>{pct ? `${pct}% · ${money(value)}` : 'No tip'}</button>;
+                    })}
+                    <Input inputMode="decimal" value={tipText} disabled={paymentLocked} onChange={(e) => setTipText(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Other" className="w-24" aria-label="Tip amount" />
+                  </div></details>
+                  {attempt && <div className={cx('pos-payment-attempt rounded-xl border p-3 text-sm', waiting ? 'border-warn bg-warn-pale' : attempt.status === 'succeeded' ? 'border-brand bg-brand-pale' : 'border-danger/40 bg-danger-pale')}>
+                    <div className="flex items-center gap-2 font-semibold">
+                      {waiting ? <Loader2 className="h-4 w-4 animate-spin" /> : attempt.status === 'succeeded' ? <CheckCircle2 className="h-4 w-4 text-brand" /> : <XCircle className="h-4 w-4 text-danger" />}
+                      {waiting ? 'Waiting for the customer to approve the prompt…' : attempt.status === 'succeeded' ? `Paid — ${attempt.mpesaReceipt}` : attempt.resultDesc ?? attempt.error ?? attempt.status}
+                    </div>
+                    {waiting && <p className="mt-1 text-xs">The order is marked paid after M-Pesa confirms the payment.</p>}
+                    {attempt.provider === 'mock' && waiting && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-warn/40 pt-2">
                       <Pill color="yellow"><FlaskConical className="h-3 w-3" /> SIMULATED provider</Pill>
                       <Button size="sm" variant="secondary" onClick={() => post(`/mpesa/simulate/${attempt._id}`, { resultCode: 0 }).then(() => qc.invalidateQueries({ queryKey: ['attempt', attemptId] })).catch(handleError)}>Simulate success</Button>
                       <Button size="sm" variant="secondary" onClick={() => post(`/mpesa/simulate/${attempt._id}`, { resultCode: 1032 }).then(() => qc.invalidateQueries({ queryKey: ['attempt', attemptId] })).catch(handleError)}>Simulate cancel</Button>
-                    </div>
-                  )}
-                  {waiting && <Button size="sm" variant="ghost" className="mt-2" onClick={() => post(`/orders/${order._id}/mpesa/${attempt._id}/cancel`).then(() => setAttemptId(null)).catch(handleError)}>Stop waiting</Button>}
-                </div>
+                    </div>}
+                    {waiting && <Button size="sm" variant="ghost" className="mt-2" onClick={() => post(`/orders/${order._id}/mpesa/${attempt._id}/cancel`).then(() => setAttemptId(null)).catch(handleError)}>Stop waiting</Button>}
+                  </div>}
+                </>
               )}
-            </>
-          )}
-          {method === 'card' && <Field label="Terminal approval / reference code" hint="Card details are never entered here — use the bank terminal."><Input value={reference} onChange={(e) => setReference(e.target.value)} /></Field>}
-          {method === 'account' && (
-            <Field label="Customer credit account">
-              <Select value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
-                <option value="">Select customer…</option>
-                {customers?.filter((c) => c.credit?.approved).map((c) => <option key={c._id} value={c._id}>{c.name} — available {money((c.credit!.limit ?? 0) - (c.credit!.balance ?? 0))}</option>)}
-              </Select>
-            </Field>
-          )}
-          {method === 'mpesa_manual' && (
-            <p className="rounded-xl bg-brand-pale px-3 py-2 text-sm text-brand-dark">The customer paid to your Till / Paybill number and you have seen the M-Pesa message. Completing the sale records it as M-Pesa under your name.</p>
-          )}
-          {(method === 'cash' || method === 'mpesa' || method === 'mpesa_manual') && (
-            <div className="pos-payment-tip">
-              <p className="label mb-1.5">Tip (optional)</p>
-              <div className="pos-payment-tip-options">
-                {[0, 5, 10].map((pct) => {
-                  const v = pct ? Math.round((cents * pct) / 100 / 100) * 100 : 0;
-                  const on = pct ? tipCents === v && v > 0 : !tipCents;
-                  return <button key={pct} type="button" onClick={() => setTipText(v ? String(v / 100) : '')} className={cx('rounded-xl border-2 px-3 py-1.5 text-sm font-semibold', on ? 'border-brand bg-brand-50 text-brand-dark' : 'border-line hover:bg-page')}>{pct ? `${pct}% · ${money(v)}` : 'No tip'}</button>;
-                })}
-                <Input inputMode="decimal" value={tipText} onChange={(e) => setTipText(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Other" className="w-24" aria-label="Tip amount" />
-              </div>
-              {tipCents > 0 && <p className="mt-1 text-xs text-ink-soft">Customer pays <b>{money(cents + tipCents)}</b> · tip {money(tipCents)} goes to {order.waiterName ?? 'the waiter'}</p>}
             </div>
           )}
-          </div>
         </section>
       </div>
     </Modal>

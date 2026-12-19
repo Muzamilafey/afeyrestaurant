@@ -456,9 +456,15 @@ body {
 .pos-payment-form { min-width: 0; }
 .pos-payment-instruction { margin-bottom: 10px; color: rgb(var(--c-ink)); font-size: 14px; font-weight: 800; }
 .pos-payment-methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pos-payment-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 12px; }
+.pos-payment-choices .pos-payment-instruction { grid-column: 1 / -1; margin: 0; }
+.pos-payment-choices .pos-payment-method { min-height: 126px; gap: 12px; border-radius: 21px; font-size: 15px; }
+.pos-payment-choices .pos-payment-method-icon { width: 48px; height: 48px; border-radius: 16px; }
 .pos-payment-method { display: flex; min-width: 0; min-height: 78px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px 5px; border: 1px solid var(--pos-line); border-radius: 17px; background: var(--pos-surface); color: rgb(var(--c-ink-soft)); font-size: 11px; font-weight: 750; text-align: center; transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease; }
 .pos-payment-method:hover { transform: translateY(-2px); border-color: #e6c45d; }
 .pos-payment-method:focus-visible, .pos-product-add:focus-visible, .pos-product-stepper-button:focus-visible, .pos-place-order:focus-visible, .pos-checkout-action:focus-visible, .pos-payment-submit:focus-visible, .pos-next-order:focus-visible { outline: 3px solid #a87900; outline-offset: 3px; }
+.pos-payment-change-method { display: inline-flex; min-height: 38px; align-items: center; gap: 6px; justify-self: start; padding: 5px 9px; border-radius: 11px; color: #786128; font-size: 12px; font-weight: 750; }
+.pos-payment-change-method:hover { background: #fff2c9; color: #49380c; }
 .pos-payment-method.is-active { border-color: #e2b62e; background: linear-gradient(145deg, #fff0b9, #fff8e4); color: #4a380b; box-shadow: 0 5px 14px rgb(167 123 20 / 11%); }
 .pos-payment-method-icon { display: grid; width: 35px; height: 35px; place-items: center; border-radius: 12px; background: #fff8e7; color: #956e0c; }
 .pos-payment-method.is-active .pos-payment-method-icon { background: #ffdf78; }
@@ -471,8 +477,12 @@ body {
 .pos-payment-attempt { border-radius: 16px; animation: pos-order-line-in 240ms ease-out both; }
 .pos-payment-attempt:has(.animate-spin) { box-shadow: 0 0 0 3px rgb(248 198 65 / 16%); }
 .pos-payment-tip { display: grid; gap: 7px; }
+.pos-payment-tip summary { width: fit-content; color: #806b36; font-size: 12px; font-weight: 750; cursor: pointer; }
 .pos-payment-tip-options { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .pos-payment-tip-options button { min-height: 38px; border-radius: 13px; }
+.pos-cash-result { border: 1px solid transparent; font-weight: 750; }
+.pos-cash-result.is-ready { border-color: #e7c55d; background: #fff2c9; color: #57420d; }
+.pos-cash-result.is-short { border-color: rgb(var(--c-danger) / 20%); background: rgb(var(--c-danger) / 7%); color: rgb(var(--c-danger)); }
 .pos-payment-footer { display: flex; width: 100%; align-items: center; gap: 16px; }
 .pos-payment-collect { display: flex; min-width: 130px; flex-direction: column; gap: 2px; }
 .pos-payment-collect span { color: #7b6b46; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
@@ -624,6 +634,9 @@ body {
   .pos-payment-methods { gap: 7px; }
   .pos-payment-method { min-height: 68px; font-size: 10px; }
   .pos-payment-method-icon { width: 31px; height: 31px; }
+  .pos-payment-choices { gap: 8px; }
+  .pos-payment-choices .pos-payment-method { min-height: 98px; gap: 8px; border-radius: 16px; font-size: 13px; }
+  .pos-payment-choices .pos-payment-method-icon { width: 39px; height: 39px; border-radius: 13px; }
   .pos-payment-fields { gap: 10px; margin-top: 12px; }
 }
 @media (max-width: 640px) {
