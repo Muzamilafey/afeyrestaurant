@@ -217,7 +217,8 @@ body {
   box-shadow: 0 5px 15px rgb(167 123 20 / 13%);
 }
 .pos-family-icon { display: grid; width: 38px; height: 38px; flex: 0 0 auto; place-items: center; border-radius: 12px; }
-.pos-catalog-body { min-height: 0; background: transparent; }
+.pos-catalog-body { min-height: 0; overflow: hidden; background: transparent; }
+.pos-catalog-body > div { min-height: 0; }
 .pos-category-rail {
   width: 176px;
   gap: 8px;
@@ -287,7 +288,7 @@ body {
 .pos-qty-entry { display: inline-flex; min-height: 40px; align-items: center; gap: 7px; color: rgb(var(--c-ink-soft)); font-size: 11px; font-weight: 800; letter-spacing: .06em; }
 .pos-qty-entry input { width: 54px; height: 38px; border: 1px solid var(--pos-line); border-radius: 12px; background: var(--pos-bg); color: rgb(var(--c-ink)); padding: 4px 8px; text-align: center; font-size: 15px; font-weight: 750; }
 .pos-clear-qty { min-width: 42px; background: var(--pos-bg); font-size: 11px; }
-.pos-product-list { min-height: 0; background: transparent; padding: clamp(12px, 1.5vw, 22px) !important; overscroll-behavior: contain; }
+.pos-product-list { min-height: 0; background: transparent; padding: clamp(12px, 1.5vw, 22px) !important; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 .pos-touch-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 164px), 1fr)); align-content: start; gap: 14px; }
 .pos-touch-product {
   min-height: 100%;
