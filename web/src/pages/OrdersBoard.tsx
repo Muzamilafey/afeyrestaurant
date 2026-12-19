@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trash2, Pencil, Search, Plus, CloudOff, ChevronDown, ChevronRight, Banknote, ClipboardList, Wallet } from 'lucide-react';
+import { Trash2, Pencil, Search, Plus, CloudOff, ChevronDown, ChevronRight, Banknote, ClipboardList, Wallet, Smartphone } from 'lucide-react';
 import { get, post } from '@/lib/api';
 import { dateTime, money, orderNumber, toCents, uuid } from '@/lib/format';
 import { Button, Empty, Field, Input, Modal, PageHeader, Pill, Select, Skeleton, StatusPill, Stat, cx } from '@/components/ui';
@@ -9,6 +9,7 @@ import { useFeedback } from '@/components/feedback';
 import { useAuth } from '@/auth/AuthContext';
 import { localOrders as readLocalOrders, markLocalOrderPaid, type LocalOfflineOrder } from '@/lib/offline';
 import type { Order } from './pos/types';
+import { PaymentDialog } from './pos/PaymentDialog';
 
 type OrdersView = 'current' | 'held' | 'paid' | 'device' | 'sales';
 type DatePreset = 'today' | 'yesterday' | '7d' | '30d' | 'custom';
@@ -43,6 +44,7 @@ export default function OrdersBoard({ initialView = 'current' }: { initialView?:
   const [splitCash, setSplitCash] = useState('');
   const [splitMpesa, setSplitMpesa] = useState('');
   const [payingOrder, setPayingOrder] = useState<Order | null>(null);
+  const [stkOrder, setStkOrder] = useState<Order | null>(null);
   const [savingPayment, setSavingPayment] = useState(false);
   useEffect(() => {
     const routeView = location.pathname === '/sales' ? 'sales' : new URLSearchParams(location.search).get('view');
@@ -274,10 +276,13 @@ export default function OrdersBoard({ initialView = 'current' }: { initialView?:
                   <span className="text-base font-bold">{money(view === 'paid' ? o.totals.total : balance)}</span>
                 </div>
                 {view !== 'paid' && (
-                  <div className="mt-3 flex gap-2">
+                  <div className="mt-3 flex flex-wrap gap-2">
                     {can('orders.void') && o.totals.paid === 0 && <button onClick={() => voidOrder(o)} className="grid h-10 w-10 place-items-center rounded-xl border border-line text-ink-soft hover:border-danger hover:text-danger" aria-label="Void order"><Trash2 className="h-4 w-4" /></button>}
                     <button onClick={() => nav(`/pos?order=${o._id}`)} className="grid h-10 w-10 place-items-center rounded-xl border border-line text-ink-soft hover:border-brand hover:text-brand-dark" aria-label="Edit order"><Pencil className="h-4 w-4" /></button>
-                    {can('payments.receive') && balance > 0 && ['open', 'held'].includes(o.status) && <Button className="flex-1" onClick={() => openOrderPayment(o)}>Mark as paid</Button>}
+                    {can('payments.receive') && balance > 0 && ['open', 'held'].includes(o.status) && <>
+                      <Button className="flex-1" variant="secondary" icon={<Smartphone className="h-4 w-4" />} onClick={() => setStkOrder(o)}>STK Push</Button>
+                      <Button className="flex-1" onClick={() => openOrderPayment(o)}>Mark as paid</Button>
+                    </>}
                   </div>
                 )}
               </article>
@@ -330,6 +335,16 @@ export default function OrdersBoard({ initialView = 'current' }: { initialView?:
           <p className={cx('text-xs', splitAmountsValid ? 'text-brand-dark' : 'text-ink-soft')}>Entered: {money(splitCashCents + splitMpesaCents)} · Due: {money(paymentBalance)}{splitCashCents + splitMpesaCents !== paymentBalance ? ' · amounts must equal the due amount' : ''}</p>
         </div>}
       </Modal>}
+      {stkOrder && <PaymentDialog
+        key={stkOrder._id}
+        order={stkOrder}
+        initialMethod="mpesa"
+        onClose={() => setStkOrder(null)}
+        onPaid={(paid) => {
+          qc.setQueryData(['order', paid._id], { order: paid });
+          qc.invalidateQueries({ queryKey: ['orders'] });
+        }}
+      />}
     </div>
   );
 }

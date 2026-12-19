@@ -384,8 +384,8 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
         if (o) {
           sentNumber = o.number;
           sentMessage = `Sent to preparation${o.delivery?.riderName ? ` · rider ${o.delivery.riderName}` : ''}`;
-          if (terminalToken) ordersToLockAfterBill.current.add(o._id);
-          if (session?.user.role?.key === 'waiter') await printOrderBill(o._id).catch(handleError);
+          if (waiter && terminalToken) ordersToLockAfterBill.current.add(o._id);
+          await printOrderBill(o._id).catch(handleError);
         }
       } else {
         const r = await post<{ order: Order; tickets: unknown[] }>(`/orders/${order._id}/send`, { submissionKey: uuid() });
@@ -393,8 +393,8 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
         if (r.tickets.length) {
           sentNumber = r.order.number;
           sentMessage = 'Sent to kitchen/bar';
-          if (terminalToken) ordersToLockAfterBill.current.add(order._id);
-          if (session?.user.role?.key === 'waiter') await printOrderBill(order._id).catch(handleError);
+          if (waiter && terminalToken) ordersToLockAfterBill.current.add(order._id);
+          await printOrderBill(order._id).catch(handleError);
         }
         else toast('Nothing new to send');
       }
@@ -402,6 +402,11 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
       if (sentMessage) {
         setOrder(null);
         resetDraft();
+        setShowCart(false);
+        if ((order?.type ?? mode) === 'dine_in') {
+          setMode('dine_in');
+          setPickTableFor('new');
+        }
         qc.invalidateQueries({ queryKey: ['tables'] });
         setSentConfirmation({ number: orderNumber(sentNumber ?? order?.number ?? '—'), message: `${sentMessage} · new order started` });
       }
@@ -471,6 +476,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
     setCustomerPhone('');
     setDeliveryAddress('');
     setTableId('');
+    setShowCart(false);
     draftClientId.current = uuid();
 
     const when = new Date(createdAt).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' });
@@ -509,7 +515,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
           { k: 'rule' },
         ],
       }));
-    const docs = [...(session?.user.role?.key === 'waiter' ? [bill] : []), ...tickets];
+    const docs = [bill, ...tickets];
     if (docs.length) {
       try { printReceipt(docs, 'Offline order'); } catch { /* printing is optional */ }
     }
@@ -937,11 +943,11 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
                 if (c.ok) action('void', () => withApproval((approval) => post(`/orders/${order._id}/void`, { reason: c.reason, approval })).then(() => setOrder(null)), 'Order voided');
               }}><Ban className="h-3.5 w-3.5" /> Void order</button>
             )}
-            <div className={cx('mt-3 grid gap-2', !locked && !can('payments.receive') ? 'grid-cols-1' : 'grid-cols-2')}>
+            <div className={cx('mt-3 grid gap-2', can('payments.receive') ? 'grid-cols-2' : 'grid-cols-1')}>
               <Button variant="secondary" size="lg" className="pos-place-order" icon={<Send className="h-4 w-4" />} disabled={!hasNew || !!locked || (!!order && !online) || (!online && !offlineActions.includes('create_order'))} loading={busy === 'send'} onClick={() => placeOrder()}>{online ? 'Place order' : 'Save offline order'}</Button>
-              {locked ? (
+              {can('payments.receive') && (locked ? (
                 <Button size="lg" className="pos-checkout-action" onClick={() => setPaying(true)} disabled={order?.status !== 'paid'}>Receipt</Button>
-              ) : can('payments.receive') && <Button size="lg" className="pos-checkout-action" disabled={lines.length === 0 || (order ? order.totals.total - order.totals.paid <= 0 : false)} loading={busy === 'pay'} onClick={() => startPayment()}>{online ? 'Checkout' : 'Checkout offline'}</Button>}
+              ) : <Button size="lg" className="pos-checkout-action" disabled={lines.length === 0 || (order ? order.totals.total - order.totals.paid <= 0 : false)} loading={busy === 'pay'} onClick={() => startPayment()}>{online ? 'Pay' : 'Pay offline'}</Button>)}
             </div>
           </div>
         </aside>

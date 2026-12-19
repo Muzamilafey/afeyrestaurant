@@ -15,12 +15,12 @@ import { publishDisplay } from '@/lib/customerDisplay';
 type Method = 'cash' | 'mpesa' | 'card' | 'account' | 'mpesa_manual';
 interface Attempt { _id: string; status: string; resultDesc?: string; mpesaReceipt?: string; provider: string; error?: string }
 
-export function PaymentDialog({ order, onClose, onPaid }: { order: Order; onClose: () => void; onPaid: (o: Order) => void }) {
+export function PaymentDialog({ order, onClose, onPaid, initialMethod = 'cash' }: { order: Order; onClose: () => void; onPaid: (o: Order) => void; initialMethod?: Method }) {
   const { can } = useAuth();
   const { toast, handleError, withApproval } = useFeedback();
   const qc = useQueryClient();
   const balance = order.totals.total - order.totals.paid;
-  const [method, setMethod] = useState<Method>('cash');
+  const [method, setMethod] = useState<Method>(initialMethod);
   const [amount, setAmount] = useState(fromCents(balance));
   const [tendered, setTendered] = useState('');
   const [reference, setReference] = useState('');
@@ -116,14 +116,14 @@ export function PaymentDialog({ order, onClose, onPaid }: { order: Order; onClos
   ];
   const waiting = attempt && ['pending', 'initiated'].includes(attempt.status);
   const checkoutLines = order.items.filter((item) => !item.voided && !item.parentLineId);
-  const submitLabel = waiting ? 'Waiting for payment confirmation' : method === 'mpesa' ? (attempt ? 'Send M-Pesa prompt again' : 'Send M-Pesa prompt') : method === 'mpesa_manual' ? `Complete sale · ${money(cents + tipCents)}` : method === 'cash' && cents === balance ? `Complete checkout · ${money(cents + tipCents)}` : method === 'cash' ? `Receive payment · ${money(cents + tipCents)}` : `Checkout · ${money(cents + tipCents)}`;
+  const submitLabel = waiting ? 'Waiting for payment confirmation' : method === 'mpesa' ? (attempt ? 'Send STK Push again' : 'Send STK Push') : method === 'mpesa_manual' ? `Mark paid · ${money(cents + tipCents)}` : method === 'cash' && cents === balance ? `Pay · ${money(cents + tipCents)}` : method === 'cash' ? `Receive payment · ${money(cents + tipCents)}` : `Pay · ${money(cents + tipCents)}`;
   const submitDisabled = cents <= 0 || cents > balance || !!waiting || (method === 'cash' && tenderedCents < cents + tipCents) || (method === 'card' && !reference) || (method === 'account' && !customerId);
 
   return (
     <Modal
       open
       onClose={onClose}
-      title={`Checkout · ${orderNumber(order.number)}`}
+      title={`Pay · ${orderNumber(order.number)}`}
       size="lg"
       className="pos-flow-modal"
       overlayClassName="pos-flow-backdrop"
@@ -289,7 +289,7 @@ export function ReceiptPanel({ order, onClose }: { order: Order; onClose: () => 
     <Modal
       open
       onClose={onClose}
-      title="Checkout complete"
+      title="Payment complete"
       size="md"
       className="pos-flow-modal pos-receipt-modal"
       overlayClassName="pos-flow-backdrop"
