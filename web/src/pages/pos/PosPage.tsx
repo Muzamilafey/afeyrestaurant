@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { Utensils, Beef, Salad, Sandwich, CupSoda, Beer, Martini as MartiniIcon, Wine, Pizza, Coffee, IceCream, Fish, Soup, Cake, Croissant, Drumstick, Egg, Apple, Citrus, GlassWater, LayoutGrid, Users, type LucideIcon, Search, ScanBarcode, Trash2, Minus, Plus, Send, PauseCircle, PlayCircle, ArrowRightLeft, Merge, Split, Printer, Percent, Ban, UtensilsCrossed, ShoppingBag, Bike, Martini, ChefHat, StickyNote, UserRound, CloudOff, QrCode, History } from 'lucide-react';
+import { Utensils, Beef, Salad, Sandwich, CupSoda, Beer, Martini as MartiniIcon, Wine, Pizza, Coffee, IceCream, Fish, Soup, Cake, Croissant, Drumstick, Egg, Apple, Citrus, GlassWater, LayoutGrid, Users, type LucideIcon, Search, ScanBarcode, Trash2, Minus, Plus, Send, PauseCircle, PlayCircle, ArrowRightLeft, Merge, Split, Printer, Percent, Ban, UtensilsCrossed, ShoppingBag, Bike, Martini, ChefHat, StickyNote, UserRound, CloudOff, QrCode, History, X } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useFeedback } from '@/components/feedback';
 import { Button, Input, Modal, Pill, Select, Skeleton, StatusPill, cx, Empty, Field } from '@/components/ui';
@@ -162,10 +162,24 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
   const [offlineOrderSaved, setOfflineOrderSaved] = useState<LocalOfflineOrder | null>(null);
   const ordersToLockAfterBill = useRef(new Set<string>());
   const [showDeviceOrders, setShowDeviceOrders] = useState(false);
-  // Phones: the order panel is a full-screen sheet opened from a floating button.
+  // Narrow screens open the order panel as a bottom sheet.
   const [showCart, setShowCart] = useState(false);
+  const cartTriggerRef = useRef<HTMLButtonElement>(null);
+  const cartBackRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const waiter = session?.user.role?.key === 'waiter';
+  const closeCart = useCallback(() => {
+    setShowCart(false);
+    window.requestAnimationFrame(() => cartTriggerRef.current?.focus());
+  }, []);
+
+  useEffect(() => {
+    if (!showCart) return;
+    const focusCloseButton = window.requestAnimationFrame(() => cartBackRef.current?.focus());
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') closeCart(); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => { window.cancelAnimationFrame(focusCloseButton); window.removeEventListener('keydown', closeOnEscape); };
+  }, [closeCart, showCart]);
 
   useEffect(() => {
     if (params.get('pay') === '1' && order && ['open', 'held'].includes(order.status)) {
@@ -663,6 +677,8 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
   const activeChips = [...tables.filter((t) => t.orders.length).flatMap((t) => t.orders.map((o) => ({ ...o, table: t.number, progress: t.progress }))), ...(tableData?.takeaway ?? []).map((o) => ({ ...o, table: o.type === 'delivery' ? 'DLV' : o.type === 'bar_counter' ? 'BAR' : 'TA' }))]
     .filter((o) => (o.outlet ?? 'restaurant') === outlet);
   const locked = order && !['open', 'held'].includes(order.status);
+  const cartQuantity = lines.reduce((sum, line) => sum + line.qty, 0);
+  const cartBalance = order ? order.totals.total - order.totals.paid : draftTotal + estService + estTakeaway;
 
   if (pickTableFor === 'new') {
     return (
@@ -686,7 +702,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
               <Input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onSearchEnter()} placeholder="Search menu, SKU, PLU or scan barcode…" className="pl-9 pr-10" aria-label="Search products" />
               <ScanBarcode className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
             </div>
-            <div className="scroll-thin flex gap-1 overflow-x-auto">
+            <div className="scroll-thin flex min-w-0 max-w-full gap-1 overflow-x-auto">
               <span className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold', outlet === 'bar' ? 'bg-info-pale text-info' : 'bg-brand-pale text-brand-dark')}>
                 {outlet === 'bar' ? <Martini className="h-3.5 w-3.5" /> : <UtensilsCrossed className="h-3.5 w-3.5" />} {outlet === 'bar' ? 'Bar POS' : 'Restaurant POS'}
               </span>
@@ -707,8 +723,8 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
             <div className="flex items-center gap-2 bg-warn-pale px-4 py-2 text-xs text-warn-ink"><CloudOff className="h-4 w-4" /> Showing the menu cached at {new Date(offlineCatalog!.savedAt).toLocaleString()}. Prices and stock may have changed.</div>
           )}
           <div className="pos-family-tabs scroll-thin flex shrink-0 gap-2 overflow-x-auto px-3 py-2">
-            {QUICK_CATEGORIES.map((c) => <button key={c.id} className={cx(category === c.id && 'is-active')} onClick={() => setCategory(c.id)}>{c.name}</button>)}
-            <button className={cx(category === 'all' && 'is-active')} onClick={() => setCategory('all')}>All items</button>
+            {QUICK_CATEGORIES.map((c) => <button key={c.id} aria-pressed={category === c.id} className={cx(category === c.id && 'is-active')} onClick={() => setCategory(c.id)}><span className={cx('pos-family-icon', c.tone)}><CategoryIcon name={c.icon} className="h-4 w-4" /></span>{c.name}</button>)}
+            <button aria-pressed={category === 'all'} className={cx(category === 'all' && 'is-active')} onClick={() => setCategory('all')}><span className="pos-family-icon bg-white text-ink-soft"><LayoutGrid className="h-4 w-4" /></span>All items</button>
           </div>
           <div className="pos-catalog-body flex min-h-0 flex-1">
             <aside className="pos-category-rail scroll-thin flex w-[150px] shrink-0 flex-col gap-1.5 overflow-y-auto border-r border-line p-2">
@@ -735,7 +751,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
               <Empty title="No products match" hint="Try another category or search term." />
             ) : (
               <div className="pos-touch-grid grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-                {products.map((p) => <ProductCard key={p._id} compact product={p} kind={categoriesById.get(p.categoryId)?.kind ?? 'other'} qtyInCart={qtyInCart(p._id)} onAdd={() => quickAdd(p)} onDec={() => dec(p)} />)}
+                {products.map((p, index) => <ProductCard key={p._id} index={index} compact product={p} kind={categoriesById.get(p.categoryId)?.kind ?? 'other'} qtyInCart={qtyInCart(p._id)} onAdd={() => quickAdd(p)} onDec={() => dec(p)} />)}
               </div>
             )}
               </div>
@@ -743,9 +759,10 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
           </div>
         </section>
 
+        {showCart && <button type="button" className="pos-cart-backdrop" onClick={closeCart} aria-label="Close the current order" />}
         {/* ── Order & checkout panel ── */}
-        <aside className={cx('pos-checkout-panel flex-col border-l border-line bg-card md:flex md:w-[330px] md:shrink-0 xl:w-[400px]', showCart ? 'fixed inset-0 z-30 flex' : 'hidden')}>
-          <button className="flex items-center justify-between border-b border-line px-4 py-3 text-sm font-semibold md:hidden" onClick={() => setShowCart(false)}>← Back to menu</button>
+        <aside role={showCart ? 'dialog' : undefined} aria-modal={showCart || undefined} aria-label={showCart ? 'Current order' : undefined} className={cx('pos-checkout-panel flex-col border-l border-line bg-card', showCart ? 'is-open' : 'is-closed')}>
+          <button ref={cartBackRef} className="pos-cart-back" onClick={closeCart}><X className="h-4 w-4" /> Back to menu</button>
           <div className="border-b border-line p-4">
             <div className="flex items-center justify-between">
               <div>
@@ -770,7 +787,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
               <div className="mt-3 space-y-2">
                 <div className="grid grid-cols-4 gap-1 rounded-xl bg-page p-1">
                   {modes.map((id) => MODES.find((m) => m.id === id)!).map((m) => (
-                    <button key={m.id} onClick={() => setMode(m.id)} className={cx('flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-[11px] font-semibold', mode === m.id ? 'bg-card text-brand-dark shadow-soft' : 'text-ink-soft')}>
+                    <button key={m.id} onClick={() => setMode(m.id)} aria-pressed={mode === m.id} className={cx('pos-service-mode flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-[11px] font-semibold', mode === m.id && 'is-active')}>
                       <m.icon className="h-4 w-4" /> {m.label}
                     </button>
                   ))}
@@ -911,13 +928,13 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
       </div>
 
       {!showCart && (lines.length > 0 || order) && (
-        <button className="fixed bottom-20 left-4 right-4 z-20 flex items-center justify-between rounded-2xl bg-brand px-5 py-4 font-semibold text-white shadow-lift md:hidden" onClick={() => setShowCart(true)}>
-          <span>View order · {lines.reduce((s2, l) => s2 + l.qty, 0)} items</span>
-          <span>{money(order ? order.totals.total - order.totals.paid : draftTotal + estService + estTakeaway)}</span>
+        <button ref={cartTriggerRef} className="pos-cart-fab" onClick={() => setShowCart(true)} aria-label={`View order, ${cartQuantity} items, ${money(cartBalance)}`}>
+          <span className="pos-cart-fab-copy"><strong>View order</strong><small><span key={cartQuantity} className="pos-cart-fab-count">{cartQuantity} {cartQuantity === 1 ? 'item' : 'items'}</span></small></span>
+          <strong className="pos-cart-fab-total">{money(cartBalance)}</strong>
         </button>
       )}
       {/* Keep the POS workspace clear; open orders are available from this button. */}
-      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-line bg-card px-4 py-2.5">
+      <div className="pos-open-orders-footer flex shrink-0 items-center justify-between gap-3 border-t border-line bg-card px-4 py-2.5">
         <p className="min-w-0 truncate text-sm text-ink-soft">{online ? `${activeChips.length} open ${activeChips.length === 1 ? 'order' : 'orders'}` : 'Offline · orders stay on this device.'}</p>
         <div className="flex shrink-0 gap-2">
           <Button variant="secondary" size="sm" icon={<History className="h-4 w-4" />} disabled={!online} onClick={() => setDialog('recent')}>
@@ -929,7 +946,7 @@ export default function PosPage({ outlet = 'restaurant' }: { outlet?: Outlet }) 
         </div>
       </div>
 
-      {modFor && catalog && <ModifierDialog product={modFor} groups={catalog.modifierGroups} station={stationFor(modFor)} onClose={() => setModFor(null)} onConfirm={(l) => { setModFor(null); addLine({ ...l, qty: l.qty * Math.max(1, Number(quickQty) || 1) }); setQuickQty(''); }} />}
+      {modFor && catalog && <ModifierDialog product={modFor} kind={categoriesById.get(modFor.categoryId)?.kind ?? 'food'} groups={catalog.modifierGroups} station={stationFor(modFor)} onClose={() => setModFor(null)} onConfirm={(l) => { setModFor(null); addLine({ ...l, qty: l.qty * Math.max(1, Number(quickQty) || 1) }); setQuickQty(''); }} />}
       {paying && order && <PaymentDialog order={order} onClose={() => { setPaying(false); if (order.status === 'paid' || qc.getQueryData<{ order: Order }>(['order', order._id])?.order.status === 'paid') setOrder(null); }} onPaid={(o) => { qc.setQueryData(['order', o._id], { order: o }); qc.invalidateQueries({ queryKey: ['tables'] }); qc.invalidateQueries({ queryKey: ['catalog'] }); }} />}
       {offlineReceipt && <Modal open onClose={() => setOfflineReceipt(null)} title="Offline sale recorded" footer={<Button onClick={() => setOfflineReceipt(null)}>New order</Button>}><p className="text-sm">Cash sale of <b>{money(offlineReceipt.totals.total)}</b> saved on this terminal (ref {offlineReceipt.number.toUpperCase()}). It is <b>pending synchronisation</b> and will be verified by the server when the connection returns.</p></Modal>}
       {offlineOrderSaved && <Modal open onClose={() => setOfflineOrderSaved(null)} title="Order saved on this device" footer={<Button onClick={() => setOfflineOrderSaved(null)}>New order</Button>}><p className="text-sm"><b>{offlineOrderSaved.number}</b> · {offlineOrderSaved.items.reduce((sum, item) => sum + item.qty, 0)} items · estimated total <b>{money(offlineOrderSaved.total)}</b>.</p><p className="mt-2 text-sm text-ink-soft">This order is stored only on this device and will not sync to the server.</p></Modal>}
@@ -994,8 +1011,8 @@ function IconBtn({ icon: I, label, onClick, disabled }: { icon: LucideIcon; labe
 }
 function CategoryCard({ active, onClick, icon, name, count, tone }: { active: boolean; onClick: () => void; icon: string; name: string; count: number; tone?: string }) {
   return (
-    <button onClick={onClick} className={cx('pos-category-button flex min-h-[62px] w-full items-center gap-2 rounded-lg border bg-card px-2 py-2 text-left shadow-soft transition', active ? 'border-[#c87932]' : 'border-line hover:border-brand/50')}>
-      <span className={cx('grid h-9 w-9 shrink-0 place-items-center rounded-md', active ? 'bg-brand-pale text-brand-dark' : tone ?? 'bg-page text-ink-soft')}><CategoryIcon name={icon} className="h-5 w-5" /></span>
+    <button onClick={onClick} aria-pressed={active} className={cx('pos-category-button flex min-h-[62px] w-full items-center gap-2 rounded-lg border bg-card px-2 py-2 text-left shadow-soft transition', active && 'is-active')}>
+      <span className={cx('pos-category-icon grid h-9 w-9 shrink-0 place-items-center rounded-md', active ? 'bg-white/70 text-ink' : tone ?? 'bg-page text-ink-soft')}><CategoryIcon name={icon} className="h-5 w-5" /></span>
       <span className="min-w-0 flex-1"><span className="block text-xs font-bold leading-tight">{name}</span><span className="mt-0.5 block text-[10px] text-ink-soft">{count} items</span></span>
     </button>
   );
@@ -1016,8 +1033,8 @@ function TableChoices({ tables, onPick }: { tables: TablesResp['tables']; onPick
             autoFocus={i === 0}
             onClick={() => onPick(t._id)}
             className={cx(
-              'group flex flex-col gap-2 rounded-2xl border-2 p-3 text-left transition hover:-translate-y-0.5 hover:border-brand hover:shadow-soft focus-visible:border-brand focus-visible:outline-none',
-              t.status === 'available' ? 'border-brand/40 bg-brand-50' : 'border-line bg-card',
+              'pos-table-card group flex flex-col gap-2 rounded-2xl border-2 p-3 text-left transition hover:-translate-y-0.5 hover:shadow-soft focus-visible:outline-none',
+              t.status === 'available' && 'is-available',
             )}
           >
             <div className="flex items-start justify-between gap-2">
@@ -1038,7 +1055,7 @@ function TableChoices({ tables, onPick }: { tables: TablesResp['tables']; onPick
 }
 function TableSelectionPage({ tables, loading, onPick, onTakeaway }: { tables: TablesResp['tables']; loading: boolean; onPick: (id: string) => void; onTakeaway: () => void }) {
   return (
-    <div className="flex h-full flex-col bg-page">
+    <div className="pos-screen pos-table-selection flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line bg-card px-4 py-4 sm:px-6">
         <div>
           <p className="text-xs font-bold uppercase tracking-wide text-brand-dark">New dine-in order</p>

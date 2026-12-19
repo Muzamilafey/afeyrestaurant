@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { Button, Modal, Textarea, cx } from '@/components/ui';
 import { money, uuid } from '@/lib/format';
+import { ProductImage } from './ProductCard';
 import type { DraftLine, ModifierGroup, Product } from './types';
 
 /** Choose size/variant, modifiers (respecting min/max), quantity and kitchen notes. */
-export function ModifierDialog({ product, groups, station, onClose, onConfirm }: { product: Product; groups: ModifierGroup[]; station: string; onClose: () => void; onConfirm: (line: DraftLine) => void }) {
+export function ModifierDialog({ product, groups, station, kind = station === 'bar' ? 'cocktail' : 'food', onClose, onConfirm }: { product: Product; groups: ModifierGroup[]; station: string; kind?: string; onClose: () => void; onConfirm: (line: DraftLine) => void }) {
   const productGroups = groups.filter((g) => product.modifierGroupIds.includes(g._id));
   const [variant, setVariant] = useState<string | undefined>(product.variants[0]?.name);
   const [sel, setSel] = useState<Record<string, string[]>>(() => Object.fromEntries(productGroups.map((g) => [g._id, g.minSelect === 1 && g.maxSelect === 1 && g.options[0] ? [] : []])));
@@ -46,6 +47,7 @@ export function ModifierDialog({ product, groups, station, onClose, onConfirm }:
       }
     >
       <div className="space-y-5">
+        <div className="pos-modifier-hero"><ProductImage product={product} kind={kind} /></div>
         {product.description && <p className="text-sm text-ink-soft">{product.description}</p>}
         {(product.allergens?.length ?? 0) > 0 && <p className="rounded-xl bg-warn-pale px-3 py-2 text-xs text-warn-ink">Allergens: {product.allergens!.join(', ')}</p>}
         {product.variants.length > 0 && (

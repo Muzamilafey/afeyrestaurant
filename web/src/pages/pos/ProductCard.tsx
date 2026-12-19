@@ -18,11 +18,11 @@ export function ProductImage({ product, kind, className }: { product: Product; k
   );
 }
 
-export function ProductCard({ product, kind, qtyInCart, onAdd, onDec, compact = false }: { product: Product; kind: string; qtyInCart: number; onAdd: () => void; onDec: () => void; compact?: boolean }) {
+export function ProductCard({ product, kind, qtyInCart, onAdd, onDec, compact = false, index = 0 }: { product: Product; kind: string; qtyInCart: number; onAdd: () => void; onDec: () => void; compact?: boolean; index?: number }) {
   const selected = qtyInCart > 0;
   const disabled = !product.available;
   return (
-    <div className={cx('product-card group relative flex flex-col overflow-hidden rounded-2xl border-2 bg-card shadow-soft transition', compact && 'pos-touch-product', selected ? 'border-brand' : 'border-transparent', disabled && 'opacity-60')}>
+    <div style={{ animationDelay: `${Math.min(index, 12) * 28}ms` }} className={cx('product-card group relative flex flex-col overflow-hidden rounded-2xl border-2 bg-card shadow-soft transition', compact && 'pos-touch-product', selected && 'pos-product-selected', disabled && 'opacity-60')}>
       <button type="button" disabled={disabled} onClick={onAdd} className="relative aspect-[4/3] w-full overflow-hidden" aria-label={`Add ${product.name}`}>
         <ProductImage product={product} kind={kind} className="transition group-hover:scale-[1.03]" />
         <div className="absolute left-2 top-2 flex flex-wrap gap-1">
@@ -49,13 +49,13 @@ export function ProductCard({ product, kind, qtyInCart, onAdd, onDec, compact = 
             {product.currentPrice !== product.price && <p className="text-[11px] text-ink-soft line-through">{money(product.price)}</p>}
           </div>
           {selected ? (
-            <div className="flex items-center gap-1 rounded-xl bg-brand-pale p-1">
-              <button className="grid h-8 w-8 place-items-center rounded-lg bg-card text-brand-dark" onClick={onDec} aria-label="Decrease"><Minus className="h-4 w-4" /></button>
-              <span className="w-6 text-center text-sm font-bold">{qtyInCart}</span>
-              <button className="grid h-8 w-8 place-items-center rounded-lg bg-brand text-white" onClick={onAdd} disabled={disabled} aria-label="Increase"><Plus className="h-4 w-4" /></button>
+            <div className="pos-product-stepper">
+              <button className="pos-product-stepper-button" onClick={onDec} aria-label={`Remove one ${product.name}`}><Minus className="h-4 w-4" /></button>
+              <span key={qtyInCart} className="pos-product-qty-count" aria-live="polite">{qtyInCart}</span>
+              <button className="pos-product-stepper-button is-primary" onClick={onAdd} disabled={disabled} aria-label={`Add one ${product.name}`}><Plus className="h-4 w-4" /></button>
             </div>
           ) : (
-            <button className="grid h-9 w-9 place-items-center rounded-xl bg-brand text-white disabled:opacity-40" onClick={onAdd} disabled={disabled} aria-label="Add to order">
+            <button className="pos-product-add" onClick={onAdd} disabled={disabled} aria-label={`Add ${product.name} to order`}>
               <Plus className="h-5 w-5" />
             </button>
           )}
